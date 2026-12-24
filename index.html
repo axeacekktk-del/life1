@@ -18,11 +18,17 @@ input,select,textarea{width:100%;margin:4px 0}
 .ev{background:var(--card);border-radius:14px;padding:12px 14px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .mute{color:var(--mute)}
 nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:8px;background:var(--bg);border-top:1px solid var(--line);padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
-nav button{flex:1;max-width:160px}
+nav button{font-size:14px;padding:10px 4px;flex:1;max-width:160px}
 dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:18px;width:min(94vw,480px)}
+#body{min-height:160px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card);overflow-wrap:anywhere}#atts img,#atts video,#atts audio{max-width:100%;display:block}#atts a{color:var(--fg);overflow-wrap:anywhere}
 </style></head><body>
 <main id="app"></main>
-<nav><button data-tab="cal">Календарь</button><button data-tab="history">История</button><button data-tab="data">Данные</button></nav>
+<nav><button data-tab="cal">Календарь</button><button data-tab="diary">Дневник</button><button data-tab="history">История</button><button data-tab="data">Данные</button></nav>
+<dialog id="ed"><div class="row"><button type="button" data-cmd="bold"><b>Ж</b></button><button type="button" data-cmd="italic"><i>К</i></button><button type="button" data-cmd="underline"><u>Ч</u></button><button type="button" data-cmd="formatBlock">H</button><button type="button" data-cmd="insertUnorderedList">•</button></div>
+<input id="etitle" placeholder="Заголовок"><div id="body" contenteditable="true" aria-label="Текст записи"></div>
+<div id="atts"></div><label>Прикрепить файлы<input type="file" id="dadd" multiple></label>
+<div class="row"><button type="button" id="drec">Записать голос</button></div>
+<div class="row"><button type="button" class="on" id="dsave">Сохранить</button><button type="button" id="dclose">Закрыть</button><button type="button" id="ddel">Удалить</button></div></dialog>
 <dialog id="dlg"><form id="form">
 <select name="type"><option>Событие</option><option>Прогулка</option><option>День рождения</option><option>Праздник</option><option>Менструация</option></select>
 <input name="title" placeholder="Название">
@@ -41,13 +47,14 @@ const parse=s=>new Date(s+'T12:00');
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let db,items=[],tab='cal',view='month',day=iso(new Date()),editing=null;
 
-const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('darklife',1);
- r.onupgradeneeded=()=>r.result.createObjectStore('items',{keyPath:'id'});
- r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('darklife',2);
+ r.onupgradeneeded=()=>{for(const n of ['items','entries','files'])if(!r.result.objectStoreNames.contains(n))r.result.createObjectStore(n,{keyPath:'id'})};
+ r.onblocked=()=>alert('Закройте другие вкладки с приложением');
+ r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();ok(r.result)};r.onerror=()=>no(r.error)});
 // resolves only after the transaction is committed
 const tx=(mode,fn)=>new Promise((ok,no)=>{const t=db.transaction('items',mode),r=fn(t.objectStore('items'));
  t.oncomplete=()=>ok(r&&r.result);t.onabort=t.onerror=()=>no(t.error)});
-async function reload(){items=await tx('readonly',s=>s.getAll());render()}
+async function reload(){items=await tx('readonly',s=>s.getAll());entries=await run('entries','readonly',t=>t.objectStore('entries').getAll());render()}
 
 const yearly=e=>e.type==='День рождения'||e.type==='Праздник';
 const onDay=d=>items.filter(e=>e.date===d||(yearly(e)&&e.date<d&&e.date.slice(5)===d.slice(5))).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
@@ -70,7 +77,7 @@ function calendar(){
 }
 function render(){
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.tab===tab?'on':'');
- $('#app').innerHTML=tab==='cal'?calendar():tab==='history'?'<h1>История</h1>'+([...items].sort((a,b)=>b.date.localeCompare(a.date)).map(card).join('')||'<p class="mute">Пока пусто.</p>')
+ $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='history'?'<h1>История</h1>'+([...items].sort((a,b)=>b.date.localeCompare(a.date)).map(card).join('')||'<p class="mute">Пока пусто.</p>')
  :`<h1>Данные</h1><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. Файл копии не зашифрован.</p>
  <div class="row"><button id="export">Скачать копию</button></div><label>Восстановить из копии<input type="file" id="import" accept=".json"></label>
  <div class="row"><button id="theme">Сменить тему</button><button id="wipe">Удалить всё</button></div>`;
@@ -92,20 +99,80 @@ document.addEventListener('click',async ev=>{
  else if(t.id==='cancel')$('#dlg').close();
  else if(t.id==='del'&&confirm('Удалить запись?')){await tx('readwrite',o=>o.delete(editing.id));$('#dlg').close();await reload()}
  else if(t.id==='theme'){const v=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=v;localStorage.theme=v}
- else if(t.id==='wipe'&&confirm('Удалить все записи без возможности восстановления?')){await tx('readwrite',o=>o.clear());await reload()}
- else if(t.id==='export'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'darklife',version:1,items})],{type:'application/json'}));a.download=`darklife-${iso(new Date())}.json`;a.click()}
+ else if(t.id==='wipe'&&confirm('Удалить все записи без возможности восстановления?')){await run(['items','entries','files'],'readwrite',t=>{for(const n of ['items','entries','files'])t.objectStore(n).clear()});await reload()}
+ else if(t.id==='export')await backup();
  }catch(e){alert('Ошибка: '+(e&&e.message))}
 });
 $('#form').onsubmit=async ev=>{ev.preventDefault();
  const v=Object.fromEntries(new FormData(ev.target));
  try{await tx('readwrite',o=>o.put({...v,id:editing.id||Date.now().toString(36)+Math.random().toString(36).slice(2)}));
   day=v.date;$('#dlg').close();await reload()}catch(e){alert('Не сохранено: '+(e&&e.message))}};
-document.addEventListener('change',async ev=>{if(ev.target.id!=='import')return;
- try{const j=JSON.parse(await ev.target.files[0].text());
-  if(j.app!=='darklife'||!j.items.every(e=>e.id&&/^\d{4}-\d\d-\d\d$/.test(e.date)))throw Error('это не копия Dark Life OS');
-  await tx('readwrite',o=>{j.items.forEach(e=>o.put(e))});await reload();alert('Восстановлено: '+j.items.length)}
- catch(e){alert('Не удалось: '+e.message)}});
 
+let entries=[],query='',cur=null,files=[],removed=[],dirty=false,rec=null,urls=[];
+const run=(stores,mode,fn)=>new Promise((ok,no)=>{const t=db.transaction(stores,mode);let q;t.oncomplete=()=>ok(q&&q.result);t.onabort=t.onerror=()=>no(t.error);q=fn(t)});
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2);
+const doc=h=>new DOMParser().parseFromString(h||'','text/html').body;
+function clean(h){const b=doc(h);b.querySelectorAll('script,style').forEach(n=>n.remove());
+ for(const n of [...b.querySelectorAll('*')].reverse()){
+  if(/^(B|STRONG|I|EM|U|H2|H3|UL|OL|LI|P|DIV|BR)$/.test(n.tagName))[...n.attributes].forEach(a=>n.removeAttribute(a.name));
+  else n.replaceWith(...n.childNodes)}
+ return b.innerHTML}
+const list=()=>entries.filter(e=>(e.title+' '+doc(e.html.replace(/</g,' <')).textContent).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.created-a.created)
+ .map(e=>`<div class="ev" data-entry="${esc(e.id)}"><b>${esc(e.title||'Без заголовка')}</b><div class="mute">${new Date(e.created).toLocaleString('ru')}</div>${esc(doc(e.html.replace(/</g,' <')).textContent.trim().slice(0,100))}</div>`).join('')||'<p class="mute">Записей не найдено.</p>';
+const diary=()=>`<h1>Дневник</h1><input id="q" placeholder="Поиск по записям" value="${esc(query)}"><div class="row"><button class="on" data-entry="">Новая запись</button></div><div id="list">${list()}</div>`;
+const free=()=>{urls.forEach(URL.revokeObjectURL);urls=[];$('#atts').innerHTML=''};
+function showFiles(){free();$('#atts').innerHTML=files.map(f=>{const u=URL.createObjectURL(f.blob);urls.push(u);
+ const m=/^image\//.test(f.type)?`<img src="${u}" alt="">`:/^video\//.test(f.type)?`<video controls src="${u}"></video>`:/^audio\//.test(f.type)?`<audio controls src="${u}"></audio>`:'';
+ return `<div class="ev">${m}<a href="${u}" download="${esc(f.name)}">Скачать: ${esc(f.name)}</a> <button type="button" data-rm="${esc(f.id)}">Убрать</button></div>`}).join('')}
+async function openEntry(id){cur=entries.find(e=>e.id===id)||{id:uid(),title:'',html:''};
+ files=(await run('files','readonly',t=>t.objectStore('files').getAll())).filter(f=>f.entryId===cur.id);
+ removed=[];dirty=false;$('#etitle').value=cur.title;$('#body').innerHTML=clean(cur.html);$('#ddel').hidden=!cur.created;showFiles();$('#ed').showModal()}
+function addFile(blob,name){if(blob.size>100e6)return alert(name+': больше 100 МБ, не добавлен');
+ files.push({id:uid(),entryId:cur.id,name,type:blob.type,blob,fresh:true});dirty=true;showFiles()}
+async function record(){if(rec)return rec.stop();
+ const stream=await navigator.mediaDevices.getUserMedia({audio:true}),parts=[],r=rec=new MediaRecorder(stream);
+ r.ondataavailable=e=>parts.push(e.data);
+ r.done=new Promise(ok=>r.onstop=()=>{stream.getTracks().forEach(t=>t.stop());rec=null;$('#drec').textContent='Записать голос';
+  addFile(new Blob(parts,{type:r.mimeType}),`голос-${Date.now()}.${r.mimeType.includes('mp4')?'m4a':'webm'}`);ok()});
+ r.start();$('#drec').textContent='Остановить запись'}
+async function stopRec(){if(rec){const d=rec.done;rec.stop();await d}}
+async function saveEntry(){await stopRec();
+ const e={id:cur.id,title:$('#etitle').value.trim(),html:clean($('#body').innerHTML),created:cur.created||Date.now(),updated:Date.now()};
+ await run(['entries','files'],'readwrite',t=>{t.objectStore('entries').put(e);const o=t.objectStore('files');removed.forEach(i=>o.delete(i));files.forEach(({fresh,...f})=>{if(fresh)o.put(f)})});
+ $('#ed').close();free();await reload()}
+async function closeEntry(){await stopRec();if(dirty&&!confirm('Закрыть без сохранения?'))return;$('#ed').close();free()}
+const b64=b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]||'');f.onerror=()=>no(f.error);f.readAsDataURL(b)});
+async function backup(){const all=await run('files','readonly',t=>t.objectStore('files').getAll());
+ const parts=[JSON.stringify({app:'darklife',version:2,items})+'\n',...entries.map(e=>JSON.stringify({entry:e})+'\n')];
+ for(const {blob,...f} of all)parts.push(new Blob([JSON.stringify({file:{...f,data:await b64(blob)}})+'\n']));
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(parts));a.download=`darklife-${iso(new Date())}.json`;a.click()}
+async function restore(file){const reader=file.stream().pipeThrough(new TextDecoderStream()).getReader();let buf=[],head=false,n=0;
+ const line=async l=>{if(!l.trim())return;const j=JSON.parse(l);
+  if(!head){if(j.app!=='darklife')throw Error('это не копия Dark Life OS');head=true;
+   await run('items','readwrite',t=>{j.items.forEach(i=>{t.objectStore('items').put(i);n++})})}
+  else if(j.entry){await run('entries','readwrite',t=>t.objectStore('entries').put({...j.entry,html:clean(j.entry.html)}));n++}
+  else if(j.file){const {data,...f}=j.file;f.blob=new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:f.type});await run('files','readwrite',t=>t.objectStore('files').put(f))}};
+ for(;;){const {value,done}=await reader.read();if(done)break;const p=value.split('\n');
+  for(let i=0;i<p.length;i++){buf.push(p[i]);if(i<p.length-1){await line(buf.join(''));buf=[]}}}
+ await line(buf.join(''));await reload();return n}
+document.addEventListener('click',async ev=>{const t=ev.target.closest('[data-entry],[data-cmd],[data-rm],#dsave,#dclose,#ddel,#drec');if(!t||!db)return;const s=t.dataset;
+ try{
+ if('entry' in s)await openEntry(s.entry);
+ else if(s.cmd){$('#body').focus();document.execCommand(s.cmd,false,s.cmd==='formatBlock'?'h2':null);dirty=true}
+ else if(s.rm){files=files.filter(f=>f.id!==s.rm);removed.push(s.rm);dirty=true;showFiles()}
+ else if(t.id==='dsave')await saveEntry();
+ else if(t.id==='dclose')await closeEntry();
+ else if(t.id==='drec')await record();
+ else if(confirm('Удалить запись и вложения?')){await stopRec();const ids=(await run('files','readonly',q=>q.objectStore('files').getAll())).filter(f=>f.entryId===cur.id).map(f=>f.id);
+  await run(['entries','files'],'readwrite',q=>{q.objectStore('entries').delete(cur.id);ids.forEach(i=>q.objectStore('files').delete(i))});$('#ed').close();free();await reload()}
+ }catch(e){alert('Ошибка: '+(e&&e.message))}});
+document.addEventListener('mousedown',e=>{if(e.target.closest('[data-cmd]'))e.preventDefault()});
+document.addEventListener('input',e=>{if(e.target.id==='q'){query=e.target.value;$('#list').innerHTML=list()}else if(e.target.closest('#ed')&&e.target.id!=='dadd')dirty=true});
+document.addEventListener('change',async e=>{const t=e.target;try{
+ if(t.id==='dadd'){[...t.files].forEach(f=>addFile(f,f.name));t.value=''}
+ else if(t.id==='import')alert('Восстановлено записей: '+await restore(t.files[0]))}catch(x){alert('Не удалось: '+x.message)}});
+$('#ed').addEventListener('cancel',e=>{e.preventDefault();closeEntry()});
+addEventListener('beforeunload',e=>{if($('#ed').open&&dirty)e.preventDefault()});
 try{document.documentElement.dataset.theme=localStorage.theme||'dark'}catch{}
 open().then(d=>{db=d;navigator.storage?.persist?.();return reload()}).catch(()=>$('#app').textContent='Хранилище недоступно. Откройте сайт в обычной вкладке, не в режиме инкогнито.');
 </script></body></html>
