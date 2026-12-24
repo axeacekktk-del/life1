@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dark Life OS</title>
+<style>
+:root{--bg:#000;--card:#17181b;--line:#2b2d31;--mute:#8b8f97;--fg:#eceef1}
+[data-theme=light]{--bg:#f3f4f6;--card:#fff;--line:#d9dbe0;--mute:#666b73;--fg:#15161a}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.45 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:16px 14px 90px}
+h1{font-size:22px;font-weight:600;margin:0;text-transform:capitalize}
+button,input,select,textarea{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+input,select,textarea{width:100%;margin:4px 0}
+.row{display:flex;gap:8px;align-items:center;margin:10px 0}.row>h1{flex:1}
+.on{background:var(--fg);color:var(--bg)}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center}
+.grid button{padding:8px 0;min-height:46px;border-color:transparent;background:none}
+.grid .sel{background:var(--card);border-color:var(--fg)}.grid small{display:block;height:8px;line-height:8px;color:var(--mute)}
+.ev{background:var(--card);border-radius:14px;padding:12px 14px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.mute{color:var(--mute)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:8px;background:var(--bg);border-top:1px solid var(--line);padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+nav button{flex:1;max-width:160px}
+dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:18px;width:min(94vw,480px)}
+</style></head><body>
+<main id="app"></main>
+<nav><button data-tab="cal">Календарь</button><button data-tab="history">История</button><button data-tab="data">Данные</button></nav>
+<dialog id="dlg"><form id="form">
+<select name="type"><option>Событие</option><option>Прогулка</option><option>День рождения</option><option>Праздник</option><option>Менструация</option></select>
+<input name="title" placeholder="Название">
+<input name="date" type="date" required>
+<div class="row"><input name="start" type="time" aria-label="Начало"><input name="end" type="time" aria-label="Окончание"></div>
+<input name="place" placeholder="Место">
+<input name="who" placeholder="С кем (имена или прозвища)">
+<textarea name="note" rows="3" placeholder="Заметка"></textarea>
+<div class="row"><button class="on">Сохранить</button><button type="button" id="cancel">Отмена</button><button type="button" id="del">Удалить</button></div>
+</form></dialog>
+<script>
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parse=s=>new Date(s+'T12:00');
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let db,items=[],tab='cal',view='month',day=iso(new Date()),editing=null;
+
+const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('darklife',1);
+ r.onupgradeneeded=()=>r.result.createObjectStore('items',{keyPath:'id'});
+ r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+// resolves only after the transaction is committed
+const tx=(mode,fn)=>new Promise((ok,no)=>{const t=db.transaction('items',mode),r=fn(t.objectStore('items'));
+ t.oncomplete=()=>ok(r&&r.result);t.onabort=t.onerror=()=>no(t.error)});
+async function reload(){items=await tx('readonly',s=>s.getAll());render()}
+
+const yearly=e=>e.type==='День рождения'||e.type==='Праздник';
+const onDay=d=>items.filter(e=>e.date===d||(yearly(e)&&e.date<d&&e.date.slice(5)===d.slice(5))).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
+const card=e=>`<div class="ev" data-id="${esc(e.id)}"><b>${esc(e.title||e.type)}</b>
+<div class="mute">${esc([e.type,e.date.split('-').reverse().join('.'),[e.start,e.end].filter(Boolean).join('–'),e.place,e.who&&'с: '+e.who].filter(Boolean).join(', '))}</div>${esc(e.note)}</div>`;
+
+function calendar(){
+ const d=parse(day),first=new Date(d.getFullYear(),d.getMonth(),1,12);
+ let h=`<div class="row"><button data-step="-1" aria-label="Назад">‹</button><h1>${d.toLocaleDateString('ru',view==='day'?{day:'numeric',month:'long'}:{month:'long',year:'numeric'})}</h1><button data-step="1" aria-label="Вперёд">›</button></div>
+ <div class="row">${[['month','Месяц'],['week','Неделя'],['day','День']].map(([v,n])=>`<button data-view="${v}" class="${v===view?'on':''}">${n}</button>`).join('')}</div>`;
+ if(view!=='day'){
+  const from=view==='month'?first:d, start=new Date(from);start.setDate(start.getDate()-(start.getDay()+6)%7);
+  const n=view==='week'?7:Math.ceil(((first.getDay()+6)%7+new Date(d.getFullYear(),d.getMonth()+1,0).getDate())/7)*7;
+  h+='<div class="grid">'+'Пн Вт Ср Чт Пт Сб Вс'.split(' ').map(x=>`<span class="mute">${x}</span>`).join('');
+  for(let i=0;i<n;i++){const c=new Date(start);c.setDate(c.getDate()+i);const k=iso(c),ev=onDay(k);
+   h+=`<button data-day="${k}" class="${k===day?'sel':''} ${c.getMonth()!==d.getMonth()?'mute':''}">${c.getDate()}<small>${ev.some(e=>e.type==='Менструация')?'◆':ev.length?'•':''}</small></button>`}
+  h+='</div>';
+ }
+ return h+`<div class="row"><button class="on" data-add>Добавить на ${d.getDate()}.${pad(d.getMonth()+1)}</button></div>`+(onDay(day).map(card).join('')||'<p class="mute">На этот день записей нет.</p>');
+}
+function render(){
+ document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.tab===tab?'on':'');
+ $('#app').innerHTML=tab==='cal'?calendar():tab==='history'?'<h1>История</h1>'+([...items].sort((a,b)=>b.date.localeCompare(a.date)).map(card).join('')||'<p class="mute">Пока пусто.</p>')
+ :`<h1>Данные</h1><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. Файл копии не зашифрован.</p>
+ <div class="row"><button id="export">Скачать копию</button></div><label>Восстановить из копии<input type="file" id="import" accept=".json"></label>
+ <div class="row"><button id="theme">Сменить тему</button><button id="wipe">Удалить всё</button></div>`;
+}
+function edit(e){editing=e;const f=$('#form');f.reset();
+ for(const el of f.elements)if(el.name)el.value=e[el.name]||(el.name==='type'?'Событие':el.name==='date'?day:'');
+ $('#del').hidden=!e.id;$('#dlg').showModal()}
+
+document.addEventListener('click',async ev=>{
+ const t=ev.target.closest('button,.ev');if(!t||!db)return;const s=t.dataset;
+ try{
+ if(s.tab){tab=s.tab;render()}
+ else if(s.view){view=s.view;render()}
+ else if(s.day){day=s.day;render()}
+ else if(s.step){const d=parse(day),n=+s.step;
+  if(view==='month'){d.setDate(1);d.setMonth(d.getMonth()+n)}else d.setDate(d.getDate()+n*(view==='week'?7:1));day=iso(d);render()}
+ else if('add' in s)edit({});
+ else if(s.id)edit(items.find(e=>e.id===s.id));
+ else if(t.id==='cancel')$('#dlg').close();
+ else if(t.id==='del'&&confirm('Удалить запись?')){await tx('readwrite',o=>o.delete(editing.id));$('#dlg').close();await reload()}
+ else if(t.id==='theme'){const v=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=v;localStorage.theme=v}
+ else if(t.id==='wipe'&&confirm('Удалить все записи без возможности восстановления?')){await tx('readwrite',o=>o.clear());await reload()}
+ else if(t.id==='export'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'darklife',version:1,items})],{type:'application/json'}));a.download=`darklife-${iso(new Date())}.json`;a.click()}
+ }catch(e){alert('Ошибка: '+(e&&e.message))}
+});
+$('#form').onsubmit=async ev=>{ev.preventDefault();
+ const v=Object.fromEntries(new FormData(ev.target));
+ try{await tx('readwrite',o=>o.put({...v,id:editing.id||Date.now().toString(36)+Math.random().toString(36).slice(2)}));
+  day=v.date;$('#dlg').close();await reload()}catch(e){alert('Не сохранено: '+(e&&e.message))}};
+document.addEventListener('change',async ev=>{if(ev.target.id!=='import')return;
+ try{const j=JSON.parse(await ev.target.files[0].text());
+  if(j.app!=='darklife'||!j.items.every(e=>e.id&&/^\d{4}-\d\d-\d\d$/.test(e.date)))throw Error('это не копия Dark Life OS');
+  await tx('readwrite',o=>{j.items.forEach(e=>o.put(e))});await reload();alert('Восстановлено: '+j.items.length)}
+ catch(e){alert('Не удалось: '+e.message)}});
+
+try{document.documentElement.dataset.theme=localStorage.theme||'dark'}catch{}
+open().then(d=>{db=d;navigator.storage?.persist?.();return reload()}).catch(()=>$('#app').textContent='Хранилище недоступно. Откройте сайт в обычной вкладке, не в режиме инкогнито.');
+</script></body></html>
