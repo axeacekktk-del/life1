@@ -31,6 +31,7 @@ dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-
 .grid .fest{border:2px solid #e8b84a;color:#e8b84a;box-shadow:inset 0 0 12px rgba(232,184,74,.45)}.grid .fest small{color:#e8b84a}.grid .sel.fest{outline:2px solid var(--fg)}
 input[type=checkbox]{appearance:none;-webkit-appearance:none;padding:0;border:1.5px solid var(--fg);border-radius:5px;background:transparent;display:inline-grid;place-content:center}
 input[type=checkbox]:checked{background:#000}input[type=checkbox]:checked::after{content:'✓';color:#fff;font:700 16px/1 system-ui}
+.emo{width:1.5em;height:1.5em;vertical-align:middle}#memo button .emo{width:40px;height:40px}#memo .center .emo{width:88px;height:88px}
 </style></head><body>
 <main id="app"></main>
 <div id="lock" hidden><form id="pform"><h1 id="ptitle"></h1><p class="mute" id="pinfo"></p><input type="password" id="p1" placeholder="PIN или пароль" autocomplete="off" required><input type="password" id="p2" placeholder="Повторите" autocomplete="off">
@@ -223,7 +224,11 @@ addEventListener('beforeunload',e=>{if($('#ed').open&&dirty)e.preventDefault()})
 const WHEEL=['😰','😢','😐','☺️','🥰'],EMO={'😰':1,'😢':2,'😐':3,'☺️':4,'🥰':5,'😄':5,'🙂':4,'😌':4,'😴':3,'😔':2,'😡':1};
 let mmode='marks',per='week',anchor=iso(new Date()),other='',mark=null;
 const marks=()=>items.filter(e=>e.type==='Настроение').sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
-const wheel=sel=>`<span class="center">${sel}</span>`+WHEEL.map((x,i)=>{const a=(i*72-90)*Math.PI/180;return`<button type="button" data-emo="${x}" aria-label="Настроение ${i+1}" aria-pressed="${x===sel}" class="${x===sel?'on':''}" style="left:${50+38*Math.cos(a)}%;top:${50+38*Math.sin(a)}%">${x}</button>`}).join('');
+const EMOJI_URL='https://cdn.jsdelivr.net/npm/@lobehub/fluent-emoji-3d@1.1.0/assets/',CODE={'😰':'1f630','😢':'1f622','😐':'1f610','☺️':'263a-fe0f','🥰':'1f970'};
+const pic=x=>CODE[x]?`<img class="emo" crossorigin="anonymous" src="${EMOJI_URL}${CODE[x]}.webp" alt="${x}">`:esc(x);
+// if a picture cannot load, show the phone's own emoji instead
+document.addEventListener('error',e=>{if(e.target.classList?.contains('emo'))e.target.replaceWith(e.target.alt)},true);
+const wheel=sel=>`<span class="center">${pic(sel)}</span>`+WHEEL.map((x,i)=>{const a=(i*72-90)*Math.PI/180;return`<button type="button" data-emo="${x}" aria-label="Настроение ${i+1}" aria-pressed="${x===sel}" class="${x===sel?'on':''}" style="left:${50+38*Math.cos(a)}%;top:${50+38*Math.sin(a)}%">${pic(x)}</button>`}).join('');
 const range=d=>{const a=parse(d),b=parse(d);
  if(per==='week'){a.setDate(a.getDate()-(a.getDay()+6)%7);b.setTime(a);b.setDate(b.getDate()+6)}
  if(per==='month'){a.setDate(1);b.setMonth(b.getMonth()+1,0)}return[iso(a),iso(b)]};
@@ -246,7 +251,7 @@ function mood(){
  let h=`<h1>Настроение</h1><div class="row">${[['marks','Отметки'],['stats','Статистика']].map(([v,n])=>`<button data-mmode="${v}" class="${mmode===v?'on':''}">${n}</button>`).join('')}</div>`;
  if(mmode==='marks'){let last='';
   return h+`<div class="row"><button class="on" data-new style="flex:1">+ Добавить настроение</button></div>`+(marks().map(e=>{const head=e.date!==last?`<p class="mute">${e.date.split('-').reverse().join('.')}</p>`:'';last=e.date;
-   return head+`<div class="ev" data-mood="${esc(e.id)}">${esc(e.emoji)} <span class="mute">${esc(e.time)}</span> ${esc(e.note)}</div>`}).join('')||'<p class="mute">Здесь появится история настроений.</p>')}
+   return head+`<div class="ev" data-mood="${esc(e.id)}">${pic(e.emoji)} <span class="mute">${esc(e.time)}</span> ${esc(e.note)}</div>`}).join('')||'<p class="mute">Здесь появится история настроений.</p>')}
  const now=summary(anchor),prev=summary(other||shift(anchor,-1));
  return h+`<div class="row">${[['day','День'],['week','Неделя'],['month','Месяц']].map(([v,n])=>`<button data-per="${v}" class="${per===v?'on':''}">${n}</button>`).join('')}</div>
  <div class="row"><button data-shift="-1" aria-label="Назад">‹</button><span style="flex:1;text-align:center">${label(now)}</span><button data-shift="1" aria-label="Вперёд">›</button></div>
@@ -308,7 +313,7 @@ function history_(){
  const box=(attr,title,text)=>`<div class="ev" ${attr}><b>${esc(title)}</b>${text?'\n'+esc(text):''}</div>`;
  const all=items.map(e=>{const made=hm(parseInt(e.id.slice(0,8),36));
   if(e.type==='Алкоголь')return{d:e.date,t:'',h:'<div class="ev"><span style="color:#ff8a1f">●</span> Алкоголь</div>'};
-  if(e.type==='Настроение')return{d:e.date,t:e.time,h:box(`data-mood="${esc(e.id)}"`,`${e.emoji} Настроение, ${e.time}`,e.note)};
+  if(e.type==='Настроение')return{d:e.date,t:e.time,h:`<div class="ev" data-mood="${esc(e.id)}">${pic(e.emoji)} <b>Настроение, ${esc(e.time)}</b>${e.note?'\n'+esc(e.note):''}</div>`};
   if(e.type==='Список')return{d:e.date,t:made,h:`<div class="ev" data-doc="${esc(e.id)}" style="white-space:normal">${listBody(e)}</div>`};
   if(e.type==='Заметка')return{d:e.date,t:made,h:box(`data-doc="${esc(e.id)}"`,`${e.type}: ${e.title||'без названия'}`,e.type==='Список'?(e.rows||[]).map(x=>(x.done?'☑ ':'☐ ')+x.t).join('\n'):e.text)};
   return{d:e.date,t:e.start||'',h:card(e)}})
