@@ -21,6 +21,7 @@ nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;g
 nav button{font-size:14px;padding:10px 4px;flex:1;max-width:160px}
 dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:18px;width:min(94vw,480px)}
 #body{min-height:160px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card);overflow-wrap:anywhere}#atts img,#atts video,#atts audio{max-width:100%;display:block}#atts a{color:var(--fg);overflow-wrap:anywhere}
+.grid button{position:relative}.grid .alc::after{content:'';position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#ff8a1f}
 </style></head><body>
 <main id="app"></main>
 <nav><button data-tab="cal">Календарь</button><button data-tab="diary">Дневник</button><button data-tab="history">История</button><button data-tab="data">Данные</button></nav>
@@ -57,7 +58,8 @@ const tx=(mode,fn)=>new Promise((ok,no)=>{const t=db.transaction('items',mode),r
 async function reload(){items=await tx('readonly',s=>s.getAll());entries=await run('entries','readonly',t=>t.objectStore('entries').getAll());render()}
 
 const yearly=e=>e.type==='День рождения'||e.type==='Праздник';
-const onDay=d=>items.filter(e=>e.date===d||(yearly(e)&&e.date<d&&e.date.slice(5)===d.slice(5))).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
+const onDay=d=>items.filter(e=>e.type!=='Алкоголь'&&(e.date===d||(yearly(e)&&e.date<d&&e.date.slice(5)===d.slice(5)))).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
+const drank=d=>items.some(e=>e.id==='alc-'+d);
 const card=e=>`<div class="ev" data-id="${esc(e.id)}"><b>${esc(e.title||e.type)}</b>
 <div class="mute">${esc([e.type,e.date.split('-').reverse().join('.'),[e.start,e.end].filter(Boolean).join('–'),e.place,e.who&&'с: '+e.who].filter(Boolean).join(', '))}</div>${esc(e.note)}</div>`;
 
@@ -70,14 +72,14 @@ function calendar(){
   const n=view==='week'?7:Math.ceil(((first.getDay()+6)%7+new Date(d.getFullYear(),d.getMonth()+1,0).getDate())/7)*7;
   h+='<div class="grid">'+'Пн Вт Ср Чт Пт Сб Вс'.split(' ').map(x=>`<span class="mute">${x}</span>`).join('');
   for(let i=0;i<n;i++){const c=new Date(start);c.setDate(c.getDate()+i);const k=iso(c),ev=onDay(k);
-   h+=`<button data-day="${k}" class="${k===day?'sel':''} ${c.getMonth()!==d.getMonth()?'mute':''}">${c.getDate()}<small>${ev.some(e=>e.type==='Менструация')?'◆':ev.length?'•':''}</small></button>`}
+   h+=`<button data-day="${k}" class="${drank(k)?'alc':''} ${k===day?'sel':''} ${c.getMonth()!==d.getMonth()?'mute':''}">${c.getDate()}<small>${ev.some(e=>e.type==='Менструация')?'◆':ev.length?'•':''}</small></button>`}
   h+='</div>';
  }
- return h+`<div class="row"><button class="on" data-add>Добавить на ${d.getDate()}.${pad(d.getMonth()+1)}</button></div>`+(onDay(day).map(card).join('')||'<p class="mute">На этот день записей нет.</p>');
+ return h+`<div class="row"><button class="on" data-add>Добавить на ${d.getDate()}.${pad(d.getMonth()+1)}</button><button data-alc aria-pressed="${drank(day)}"><span style="color:#ff8a1f">●</span> ${drank(day)?'Убрать отметку':'Алкоголь'}</button></div>`+(onDay(day).map(card).join('')||'<p class="mute">На этот день записей нет.</p>');
 }
 function render(){
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.tab===tab?'on':'');
- $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='history'?'<h1>История</h1>'+([...items].sort((a,b)=>b.date.localeCompare(a.date)).map(card).join('')||'<p class="mute">Пока пусто.</p>')
+ $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='history'?'<h1>История</h1>'+(items.filter(e=>e.type!=='Алкоголь').sort((a,b)=>b.date.localeCompare(a.date)).map(card).join('')||'<p class="mute">Пока пусто.</p>')
  :`<h1>Данные</h1><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. Файл копии не зашифрован.</p>
  <div class="row"><button id="export">Скачать копию</button></div><label>Восстановить из копии<input type="file" id="import" accept=".json"></label>
  <div class="row"><button id="theme">Сменить тему</button><button id="wipe">Удалить всё</button></div>`;
@@ -95,6 +97,7 @@ document.addEventListener('click',async ev=>{
  else if(s.step){const d=parse(day),n=+s.step;
   if(view==='month'){d.setDate(1);d.setMonth(d.getMonth()+n)}else d.setDate(d.getDate()+n*(view==='week'?7:1));day=iso(d);render()}
  else if('add' in s)edit({});
+ else if('alc' in s){const id='alc-'+day,on=drank(day);await tx('readwrite',o=>on?o.delete(id):o.put({id,type:'Алкоголь',date:day}));await reload()}
  else if(s.id)edit(items.find(e=>e.id===s.id));
  else if(t.id==='cancel')$('#dlg').close();
  else if(t.id==='del'&&confirm('Удалить запись?')){await tx('readwrite',o=>o.delete(editing.id));$('#dlg').close();await reload()}
