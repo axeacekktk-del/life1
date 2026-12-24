@@ -48,6 +48,7 @@ input[type=checkbox]:checked{background:#000}input[type=checkbox]:checked::after
 <div class="row"><button type="button" id="drec">Записать голос</button></div>
 <div class="row"><button type="button" class="on" id="dsave">Сохранить</button><button type="button" id="dclose">Закрыть</button><button type="button" id="ddel">Удалить</button></div></dialog>
 <dialog id="dlg"><form id="form">
+<button type="button" id="mq" style="width:100%;margin-bottom:8px;background:rgba(255,130,170,.18)"></button>
 <select name="type"><option>Событие</option><option>Прогулка</option><option>День рождения</option><option>Праздник</option><option>Менструация</option><option>Половой акт</option></select>
 <input name="title" placeholder="Название">
 <input name="date" type="date" required>
@@ -93,20 +94,29 @@ const onDay=d=>items.filter(e=>!hidden(e)&&(e.date===d||(yearly(e)&&e.date<d&&e.
 const drank=d=>items.some(e=>e.id==='alc-'+d);
 let lastTap={},tapTimer;
 async function toggleDrink(d){const id='alc-'+d,on=drank(d);await tx('readwrite',o=>on?o.delete(id):o.put({id,type:'Алкоголь',date:d}));await reload()}
-const hidden=e=>e.type==='Алкоголь'||e.type==='Настроение'||e.type==='Список'||e.type==='Заметка';
+const hidden=e=>e.type==='Настройки'||e.type==='Алкоголь'||e.type==='Настроение'||e.type==='Список'||e.type==='Заметка';
 const card=e=>`<div class="ev" data-id="${esc(e.id)}"><b>${esc(e.title||e.type)}</b>
 <div class="mute">${esc([e.type,e.date.split('-').reverse().join('.'),[e.start,e.end].filter(Boolean).join('–'),e.place,e.who&&'с: '+e.who].filter(Boolean).join(', '))}</div>${esc(e.note)}</div>`;
 
 function holidays(){const l=items.filter(yearly).sort((a,b)=>a.date.slice(5).localeCompare(b.date.slice(5)));
  return`<h1>Праздники</h1><div class="row"><button class="on" data-newhol="День рождения">+ День рождения</button><button class="on" data-newhol="Праздник">+ Праздник</button></div>`
  +(l.map(e=>`<div class="ev" data-id="${esc(e.id)}"><b>${e.date.slice(8)}.${e.date.slice(5,7)}</b>  ${esc(e.title||e.type)}\n<span class="mute">${esc(e.type)}</span></div>`).join('')||'<p class="mute">Пока пусто.</p>')}
-function forecast(){const all=items.filter(e=>e.type==='Менструация').map(e=>e.date).sort(),gap=(a,b)=>Math.round((parse(b)-parse(a))/864e5),starts=[],lens=[];
- all.forEach((x,i)=>{if(!i||gap(all[i-1],x)>2){starts.push(x);lens.push(1)}else lens[lens.length-1]=gap(starts.at(-1),x)+1});
- const c=starts.slice(1).map((x,i)=>gap(starts[i],x)).filter(n=>n>=15&&n<=60).slice(-6),days=new Set();
- if(!c.length)return{days,text:all.length?'Для прогноза отметьте хотя бы два цикла.':''};
- const next=parse(starts.at(-1));next.setDate(next.getDate()+Math.round(c.reduce((a,b)=>a+b)/c.length));
- const n=Math.round(lens.reduce((a,b)=>a+b)/lens.length),x=new Date(next);for(let i=0;i<n;i++){days.add(iso(x));x.setDate(x.getDate()+1)}
- return{days,text:`◇ Следующий цикл примерно с ${iso(next).split('-').reverse().join('.')}. Это грубая оценка по вашим отметкам, не средство контрацепции.`}}
+const cfg=()=>items.find(e=>e.id==='cycle');
+const addDays=(d,n)=>{const x=parse(d);x.setDate(x.getDate()+n);return iso(x)};
+const between=(a,b)=>Math.round((parse(b)-parse(a))/864e5);
+const mensOn=d=>items.filter(e=>e.type==='Менструация'&&e.date===d);
+const nearMens=d=>[-2,-1,1,2].some(n=>mensOn(addDays(d,n)).length);
+// a new start fills the whole period; a day next to marked ones adds only itself
+async function markPeriod(d,extra){const n=nearMens(d)?1:(cfg()?.len||5);
+ await tx('readwrite',o=>{for(let i=0;i<n;i++){const date=addDays(d,i);if(i===0&&extra||!mensOn(date).length)o.put({...(i===0?extra:{}),id:uid(),type:'Менструация',date})}})}
+function forecast(){const all=[...new Set(items.filter(e=>e.type==='Менструация').map(e=>e.date))].sort(),starts=[],lens=[];
+ all.forEach((x,i)=>{if(!i||between(all[i-1],x)>2){starts.push(x);lens.push(1)}else lens[lens.length-1]=between(starts.at(-1),x)+1});
+ const c=starts.slice(1).map((x,i)=>between(starts[i],x)).filter(n=>n>=15&&n<=60).slice(-6),days=new Set(),avg=a=>Math.round(a.reduce((x,y)=>x+y)/a.length);
+ const cycle=cfg()?.cycle||(c.length?avg(c):0);
+ if(!starts.length||!cycle)return{days,text:starts.length?'Для прогноза укажите длину цикла в настройках ⚙.':''};
+ const len=cfg()?.len||avg(lens),next=addDays(starts.at(-1),cycle);
+ for(let k=0;k<6;k++)for(let i=0;i<len;i++)days.add(addDays(next,k*cycle+i));
+ return{days,text:`◇ Следующий цикл примерно с ${next.split('-').reverse().join('.')}. Это грубая оценка, не средство контрацепции.`}}
 function calendar(){const fc=forecast();
  const d=parse(day),first=new Date(d.getFullYear(),d.getMonth(),1,12);
  let h=`<div class="row"><button data-step="-1" aria-label="Назад">‹</button><h1 ${view==='day'?'data-add':''}>${d.toLocaleDateString('ru',view==='day'?{day:'numeric',month:'long'}:{month:'long',year:'numeric'})}</h1><button data-step="1" aria-label="Вперёд">›</button></div>
@@ -124,13 +134,14 @@ function calendar(){const fc=forecast();
 function render(){
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.tab===tab?'on':'');
  $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='mood'?mood():tab==='lists'?lists():tab==='hol'?holidays():tab==='history'?history_()
- :`<h1>Настройки</h1><div class="row"><button data-tab="hol">Праздники</button></div><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. Файл копии не зашифрован.</p>
+ :`<h1>Настройки</h1><div class="row"><button data-tab="hol">Праздники</button></div><h1>Цикл</h1><label>Длина цикла, дней<input type="number" id="ccycle" min="15" max="60" value="${cfg()?.cycle||28}"></label><label>Длительность менструации, дней<input type="number" id="clen" min="1" max="14" value="${cfg()?.len||5}"></label><div class="row"><button class="on" id="csave">Сохранить цикл</button></div><h1>Данные</h1><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. Файл копии не зашифрован.</p>
  <div class="row"><button id="export">Скачать копию</button></div><label>Восстановить из копии<input type="file" id="import" accept=".json"></label>
  <div class="row"><button id="pinbtn">${key?'Отключить PIN':'Включить PIN'}</button><button id="theme">Сменить тему</button><button id="wipe">Удалить всё</button></div>`;
 }
 function edit(e){editing=e;const f=$('#form');f.reset();
  for(const el of f.elements)if(el.name)el.value=e[el.name]||(el.name==='type'?'Событие':el.name==='date'?day:'');
- $('#del').hidden=!e.id;$('#dlg').showModal()}
+ $('#del').hidden=!e.id;$('#mq').hidden=!!(e.id||e.type);
+ $('#mq').textContent=mensOn(day).length?'Убрать этот день менструации':nearMens(day)?'Добавить этот день менструации':`Начались месячные (отметить ${cfg()?.len||5} дн.)`;$('#dlg').showModal()}
 
 document.addEventListener('click',async ev=>{
  const t=ev.target.closest('button,.ev,[data-add]');clearTimeout(tapTimer);if(!t||!db)return;const s=t.dataset;
@@ -153,7 +164,8 @@ document.addEventListener('click',async ev=>{
 });
 $('#form').onsubmit=async ev=>{ev.preventDefault();
  const v=Object.fromEntries(new FormData(ev.target));
- try{await tx('readwrite',o=>o.put({...v,id:editing.id||Date.now().toString(36)+Math.random().toString(36).slice(2)}));
+ try{if(v.type==='Менструация'&&!editing.id){await markPeriod(v.date,v);day=v.date;$('#dlg').close();return await reload()}
+  await tx('readwrite',o=>o.put({...v,id:editing.id||Date.now().toString(36)+Math.random().toString(36).slice(2)}));
   day=v.date;$('#dlg').close();await reload()}catch(e){alert('Не сохранено: '+(e&&e.message))}};
 
 let entries=[],query='',cur=null,files=[],removed=[],dirty=false,rec=null,urls=[];
@@ -311,7 +323,7 @@ document.addEventListener('change',async e=>{const d=e.target.dataset;if(!d.chk)
 function history_(){
  const hm=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
  const box=(attr,title,text)=>`<div class="ev" ${attr}><b>${esc(title)}</b>${text?'\n'+esc(text):''}</div>`;
- const all=items.map(e=>{const made=hm(parseInt(e.id.slice(0,8),36));
+ const all=items.filter(e=>e.type!=='Настройки').map(e=>{const made=hm(parseInt(e.id.slice(0,8),36));
   if(e.type==='Алкоголь')return{d:e.date,t:'',h:'<div class="ev"><span style="color:#ff8a1f">●</span> Алкоголь</div>'};
   if(e.type==='Настроение')return{d:e.date,t:e.time,h:`<div class="ev" data-mood="${esc(e.id)}">${pic(e.emoji)} <b>Настроение, ${esc(e.time)}</b>${e.note?'\n'+esc(e.note):''}</div>`};
   if(e.type==='Список')return{d:e.date,t:made,h:`<div class="ev" data-doc="${esc(e.id)}" style="white-space:normal">${listBody(e)}</div>`};
@@ -349,6 +361,13 @@ document.addEventListener('click',async ev=>{const id=ev.target.id;try{
 let hiddenAt=0;
 document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(key&&Date.now()-hiddenAt>120000&&!document.querySelector('dialog[open]'))location.reload()});
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+document.addEventListener('click',async ev=>{const id=ev.target.id;if(id!=='mq'&&id!=='csave')return;try{
+ if(id==='csave'){const cycle=+$('#ccycle').value,len=+$('#clen').value;
+  if(!(Number.isInteger(cycle)&&cycle>=15&&cycle<=60&&Number.isInteger(len)&&len>=1&&len<=14))return alert('Цикл: от 15 до 60 дней, длительность: от 1 до 14.');
+  await tx('readwrite',o=>o.put({id:'cycle',type:'Настройки',date:iso(new Date()),cycle,len}));await reload();alert('Сохранено.')}
+ else{const old=mensOn(day);$('#dlg').close();if(old.length)await tx('readwrite',o=>old.forEach(e=>o.delete(e.id)));else await markPeriod(day);await reload()}
+ }catch(e){alert('Ошибка: '+e.message)}});
 try{document.documentElement.dataset.theme=localStorage.theme||'dark'}catch{}
 open().then(d=>{db=d;navigator.storage?.persist?.();return meta().then(m=>{lockMeta=m;if(m)pinScreen(false);else return reload()})}).catch(()=>$('#app').textContent='Хранилище недоступно. Откройте сайт в обычной вкладке, не в режиме инкогнито.');
 </script></body></html>
