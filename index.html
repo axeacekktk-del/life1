@@ -238,13 +238,14 @@ document.addEventListener('click',async ev=>{const t=ev.target.closest('[data-mm
 document.addEventListener('change',e=>{if(e.target.id==='other'){other=e.target.value;render()}});
 
 let cat='',doc_=null,changed=false;
+const tick=(id,i,text,done)=>`<label style="display:flex;gap:10px;align-items:center;padding:5px 0"><span style="flex:1;${done?'text-decoration:line-through;opacity:.5':''}">${text}</span><input type="checkbox" style="width:24px;height:24px;margin:0;flex:none" data-chk="${esc(id)}" data-i="${i}" ${done?'checked':''}></label>`;
+const listBody=e=>tick(e.id,-1,`<b>${esc(e.title||'Список')}</b> <span class="mute">${esc(e.category)}</span>`,e.done)+(e.rows||[]).map((x,i)=>tick(e.id,i,esc(x.t),x.done)).join('');
 const docs=()=>items.filter(e=>e.type==='Список'||e.type==='Заметка').sort((a,b)=>b.id.localeCompare(a.id));
 const cats=()=>[...new Set(docs().map(e=>e.category).filter(Boolean))];
 function lists(){if(!cats().includes(cat))cat='';
  return`<h1>Списки и заметки</h1><div class="row"><button class="on" data-newdoc="Список">+ Список</button><button class="on" data-newdoc="Заметка">+ Заметка</button></div>
  <div class="row" style="flex-wrap:wrap">${cats().length?['',...cats()].map(c=>`<button data-cat="${esc(c)}" class="${c===cat?'on':''}">${esc(c||'Все')}</button>`).join(''):''}</div>`
- +(docs().filter(e=>!cat||e.category===cat).map(e=>`<div class="ev" data-doc="${esc(e.id)}"><b>${esc(e.title||e.type)}</b> <span class="mute">${esc(e.category)}</span>\n`
- +(e.type==='Список'?(e.rows||[]).map((x,i)=>`<label style="display:block;padding:5px 0"><input type="checkbox" style="width:20px;height:20px;vertical-align:middle;margin-right:8px" data-chk="${esc(e.id)}" data-i="${i}" ${x.done?'checked':''}><span style="${x.done?'text-decoration:line-through;opacity:.5':''}">${esc(x.t)}</span></label>`).join(''):esc(e.text))+'</div>').join('')||'<p class="mute">Пока пусто. Создайте список или заметку.</p>')}
+ +(docs().filter(e=>!cat||e.category===cat).map(e=>`<div class="ev" data-doc="${esc(e.id)}" style="white-space:normal">${e.type==='Список'?listBody(e):`<b>${esc(e.title||e.type)}</b> <span class="mute">${esc(e.category)}</span><div style="white-space:pre-wrap">${esc(e.text)}</div>`}</div>`).join('')||'<p class="mute">Пока пусто. Создайте список или заметку.</p>')}
 function rows(){$('#lrows').innerHTML=doc_.rows.map((x,i)=>`<div class="row"><input type="checkbox" style="width:24px;height:24px" data-done="${i}" ${x.done?'checked':''}><input data-row="${i}" value="${esc(x.t)}" placeholder="Пункт" style="min-width:0"><button type="button" data-up="${i}" aria-label="Выше">↑</button><button type="button" data-down="${i}" aria-label="Ниже">↓</button><button type="button" data-x="${i}" aria-label="Убрать">×</button></div>`).join('')}
 function openDoc(d){doc_=structuredClone(d);changed=false;const list=d.type==='Список';doc_.rows=doc_.rows||(list?[{t:'',done:false}]:[]);
  $('#ltitle').value=d.title||'';$('#lcat').value=d.category||'';$('#ltext').value=d.text||'';$('#ltext').hidden=list;$('#lrows').hidden=$('#ladd').hidden=!list;
@@ -265,7 +266,7 @@ document.addEventListener('click',async ev=>{if(ev.target.closest('label')&&!ev.
  }catch(e){alert('Ошибка: '+(e&&e.message))}});
 $('#ld').addEventListener('input',e=>{changed=true;const d=e.target.dataset;if(d.row)doc_.rows[+d.row].t=e.target.value;if(d.done)doc_.rows[+d.done].done=e.target.checked});
 $('#ld').addEventListener('cancel',e=>{e.preventDefault();closeDoc()});
-document.addEventListener('change',async e=>{const d=e.target.dataset;if(!d.chk)return;const x=structuredClone(docs().find(i=>i.id===d.chk));x.rows[+d.i].done=e.target.checked;
+document.addEventListener('change',async e=>{const d=e.target.dataset;if(!d.chk)return;const x=structuredClone(docs().find(i=>i.id===d.chk));if(+d.i<0)x.done=e.target.checked;else x.rows[+d.i].done=e.target.checked;
  try{await tx('readwrite',o=>o.put(x));await reload()}catch(err){alert('Не сохранено: '+err.message)}});
 
 function history_(){
@@ -274,7 +275,8 @@ function history_(){
  const all=items.map(e=>{const made=hm(parseInt(e.id.slice(0,8),36));
   if(e.type==='Алкоголь')return{d:e.date,t:'',h:'<div class="ev"><span style="color:#ff8a1f">●</span> Алкоголь</div>'};
   if(e.type==='Настроение')return{d:e.date,t:e.time,h:box(`data-mood="${esc(e.id)}"`,`${e.emoji} Настроение, ${e.time}`,e.note)};
-  if(e.type==='Список'||e.type==='Заметка')return{d:e.date,t:made,h:box(`data-doc="${esc(e.id)}"`,`${e.type}: ${e.title||'без названия'}`,e.type==='Список'?(e.rows||[]).map(x=>(x.done?'☑ ':'☐ ')+x.t).join('\n'):e.text)};
+  if(e.type==='Список')return{d:e.date,t:made,h:`<div class="ev" data-doc="${esc(e.id)}" style="white-space:normal">${listBody(e)}</div>`};
+  if(e.type==='Заметка')return{d:e.date,t:made,h:box(`data-doc="${esc(e.id)}"`,`${e.type}: ${e.title||'без названия'}`,e.type==='Список'?(e.rows||[]).map(x=>(x.done?'☑ ':'☐ ')+x.t).join('\n'):e.text)};
   return{d:e.date,t:e.start||'',h:card(e)}})
  .concat(entries.map(e=>({d:iso(new Date(e.created)),t:hm(e.created),h:box(`data-entry="${esc(e.id)}"`,'Дневник: '+(e.title||'без заголовка'),doc(e.html.replace(/</g,' <')).textContent.trim().slice(0,200))})))
  .sort((a,b)=>b.d.localeCompare(a.d)||b.t.localeCompare(a.t));
