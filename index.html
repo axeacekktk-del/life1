@@ -25,11 +25,17 @@ dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-
 .grid button{position:relative;touch-action:manipulation;user-select:none}.grid .alc::after{content:'';position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#ff8a1f}
 #memo{position:relative;width:min(260px,100%);aspect-ratio:1;margin:8px auto}#memo button{position:absolute;transform:translate(-50%,-50%);width:58px;height:58px;padding:0;border-radius:50%;font-size:28px}#memo .center{position:absolute;inset:0;display:grid;place-items:center;font-size:64px;pointer-events:none}
 #lock{position:fixed;inset:0;z-index:9;background:var(--bg);padding:60px 24px}#lock[hidden]{display:none}#pform{max-width:420px;margin:auto}
+#gear{position:fixed;top:calc(10px + env(safe-area-inset-top));right:12px;z-index:2;width:42px;height:42px;padding:0;border-radius:50%;font-size:22px}main{padding-top:60px}
+.grid .walk::before{content:'';position:absolute;top:4px;left:4px;width:7px;height:7px;border-radius:50%;background:#4cc3ff}
+.grid .mens{background:rgba(255,130,170,.18)}.grid .sex{background:rgba(230,30,45,.5)}
+.grid .fest{border:2px solid #e8b84a;color:#e8b84a;box-shadow:inset 0 0 12px rgba(232,184,74,.45)}.grid .fest small{color:#e8b84a}.grid .sel.fest{outline:2px solid var(--fg)}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;padding:0;border:1.5px solid var(--fg);border-radius:5px;background:transparent;display:inline-grid;place-content:center}
+input[type=checkbox]:checked{background:#000}input[type=checkbox]:checked::after{content:'✓';color:#fff;font:700 16px/1 system-ui}
 </style></head><body>
 <main id="app"></main>
 <div id="lock" hidden><form id="pform"><h1 id="ptitle"></h1><p class="mute" id="pinfo"></p><input type="password" id="p1" placeholder="PIN или пароль" autocomplete="off" required><input type="password" id="p2" placeholder="Повторите" autocomplete="off">
 <div class="row"><button class="on">Готово</button><button type="button" id="pcancel">Отмена</button><button type="button" id="pforgot">Забыли PIN?</button></div></form></div>
-<nav><button data-tab="cal">Календарь</button><button data-tab="diary">Дневник</button><button data-tab="mood">Настроение</button><button data-tab="lists">Списки</button><button data-tab="history">История</button><button data-tab="data">Данные</button></nav>
+<nav><button data-tab="cal">Календарь</button><button data-tab="diary">Дневник</button><button data-tab="mood">Настроение</button><button data-tab="lists">Списки</button><button data-tab="history">История</button></nav><button id="gear" data-tab="data" aria-label="Настройки">⚙︎</button>
 <dialog id="ld"><input id="ltitle" placeholder="Название"><input id="lcat" list="cats" placeholder="Категория (необязательно)"><datalist id="cats"></datalist>
 <textarea id="ltext" rows="8" placeholder="Текст заметки"></textarea><div id="lrows"></div><div class="row"><button type="button" id="ladd">+ Пункт</button></div>
 <div class="row"><button type="button" class="on" id="lsave">Сохранить</button><button type="button" id="lclose">Закрыть</button><button type="button" id="ldel">Удалить</button></div></dialog>
@@ -41,7 +47,7 @@ dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-
 <div class="row"><button type="button" id="drec">Записать голос</button></div>
 <div class="row"><button type="button" class="on" id="dsave">Сохранить</button><button type="button" id="dclose">Закрыть</button><button type="button" id="ddel">Удалить</button></div></dialog>
 <dialog id="dlg"><form id="form">
-<select name="type"><option>Событие</option><option>Прогулка</option><option>День рождения</option><option>Праздник</option><option>Менструация</option></select>
+<select name="type"><option>Событие</option><option>Прогулка</option><option>День рождения</option><option>Праздник</option><option>Менструация</option><option>Половой акт</option></select>
 <input name="title" placeholder="Название">
 <input name="date" type="date" required>
 <div class="row"><input name="start" type="time" aria-label="Начало"><input name="end" type="time" aria-label="Окончание"></div>
@@ -90,6 +96,9 @@ const hidden=e=>e.type==='Алкоголь'||e.type==='Настроение'||e.
 const card=e=>`<div class="ev" data-id="${esc(e.id)}"><b>${esc(e.title||e.type)}</b>
 <div class="mute">${esc([e.type,e.date.split('-').reverse().join('.'),[e.start,e.end].filter(Boolean).join('–'),e.place,e.who&&'с: '+e.who].filter(Boolean).join(', '))}</div>${esc(e.note)}</div>`;
 
+function holidays(){const l=items.filter(yearly).sort((a,b)=>a.date.slice(5).localeCompare(b.date.slice(5)));
+ return`<h1>Праздники</h1><div class="row"><button class="on" data-newhol="День рождения">+ День рождения</button><button class="on" data-newhol="Праздник">+ Праздник</button></div>`
+ +(l.map(e=>`<div class="ev" data-id="${esc(e.id)}"><b>${e.date.slice(8)}.${e.date.slice(5,7)}</b>  ${esc(e.title||e.type)}\n<span class="mute">${esc(e.type)}</span></div>`).join('')||'<p class="mute">Пока пусто.</p>')}
 function forecast(){const all=items.filter(e=>e.type==='Менструация').map(e=>e.date).sort(),gap=(a,b)=>Math.round((parse(b)-parse(a))/864e5),starts=[],lens=[];
  all.forEach((x,i)=>{if(!i||gap(all[i-1],x)>2){starts.push(x);lens.push(1)}else lens[lens.length-1]=gap(starts.at(-1),x)+1});
  const c=starts.slice(1).map((x,i)=>gap(starts[i],x)).filter(n=>n>=15&&n<=60).slice(-6),days=new Set();
@@ -106,15 +115,15 @@ function calendar(){const fc=forecast();
   const n=view==='week'?7:Math.ceil(((first.getDay()+6)%7+new Date(d.getFullYear(),d.getMonth()+1,0).getDate())/7)*7;
   h+='<div class="grid">'+'Пн Вт Ср Чт Пт Сб Вс'.split(' ').map(x=>`<span class="mute">${x}</span>`).join('');
   for(let i=0;i<n;i++){const c=new Date(start);c.setDate(c.getDate()+i);const k=iso(c),ev=onDay(k);
-   h+=`<button data-day="${k}" class="${drank(k)?'alc':''} ${k===day?'sel':''} ${c.getMonth()!==d.getMonth()?'mute':''}">${c.getDate()}<small>${ev.some(e=>e.type==='Менструация')?'◆':ev.length?'•':fc.days.has(k)?'◇':''}</small></button>`}
+   h+=`<button data-day="${k}" class="${drank(k)?'alc':''} ${ev.some(e=>e.type==='Прогулка')?'walk':''} ${ev.some(e=>e.type==='Половой акт')?'sex':ev.some(e=>e.type==='Менструация')||fc.days.has(k)?'mens':''} ${ev.some(yearly)?'fest':''} ${k===day?'sel':''} ${c.getMonth()!==d.getMonth()?'mute':''}">${c.getDate()}<small>${ev.some(e=>e.type==='Менструация')?'◆':ev.some(yearly)?'✦':ev.some(e=>e.type==='Событие')?'•':fc.days.has(k)?'◇':''}</small></button>`}
   h+='</div>';
  }
  return h+`<p class="mute">${fc.text}</p>`+(onDay(day).map(card).join('')||`<p class="mute">На этот день записей нет.${view==='day'?' Нажмите на дату вверху, чтобы добавить.':''}</p>`);
 }
 function render(){
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.tab===tab?'on':'');
- $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='mood'?mood():tab==='lists'?lists():tab==='history'?history_()
- :`<h1>Данные</h1><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. Файл копии не зашифрован.</p>
+ $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='mood'?mood():tab==='lists'?lists():tab==='hol'?holidays():tab==='history'?history_()
+ :`<h1>Настройки</h1><div class="row"><button data-tab="hol">Праздники</button></div><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. Файл копии не зашифрован.</p>
  <div class="row"><button id="export">Скачать копию</button></div><label>Восстановить из копии<input type="file" id="import" accept=".json"></label>
  <div class="row"><button id="pinbtn">${key?'Отключить PIN':'Включить PIN'}</button><button id="theme">Сменить тему</button><button id="wipe">Удалить всё</button></div>`;
 }
@@ -130,6 +139,7 @@ document.addEventListener('click',async ev=>{
  else if(s.day){const twice=lastTap.day===s.day&&ev.timeStamp-lastTap.time<400;lastTap=twice?{}:{day:s.day,time:ev.timeStamp};day=s.day;
   if(twice)await toggleDrink(day);else{render();tapTimer=setTimeout(()=>edit({}),350)}}
  else if('add' in s)edit({});
+ else if(s.newhol)edit({type:s.newhol});
  else if(s.step){const d=parse(day),n=+s.step;
   if(view==='month'){d.setDate(1);d.setMonth(d.getMonth()+n)}else d.setDate(d.getDate()+n*(view==='week'?7:1));day=iso(d);render()}
   else if(s.id)edit(items.find(e=>e.id===s.id));
