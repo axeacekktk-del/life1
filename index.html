@@ -17,15 +17,15 @@ input,select,textarea{width:100%;margin:4px 0}
 .grid .sel{background:var(--card);border-color:var(--fg)}.grid small{display:block;height:8px;line-height:8px;color:var(--mute)}
 .ev{background:var(--card);border-radius:14px;padding:12px 14px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .mute{color:var(--mute)}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:4px;background:var(--bg);border-top:1px solid var(--line);padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
-nav button{font-size:11.5px;min-width:0;padding:10px 1px;flex:1;max-width:160px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;overflow-x:auto;scrollbar-width:none;gap:6px;background:var(--bg);border-top:1px solid var(--line);padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+nav button{font-size:14px;padding:10px 12px;white-space:nowrap;flex:1 0 auto;max-width:160px}
 dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:18px;width:min(94vw,480px)}
 #body{min-height:160px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card);overflow-wrap:anywhere}#atts img,#atts video,#atts audio{max-width:100%;display:block}#atts a{color:var(--fg);overflow-wrap:anywhere}
 .grid button{position:relative;touch-action:manipulation;user-select:none}.grid .alc::after{content:'';position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#ff8a1f}
 #memo{position:relative;width:min(260px,100%);aspect-ratio:1;margin:8px auto}#memo button{position:absolute;transform:translate(-50%,-50%);width:58px;height:58px;padding:0;border-radius:50%;font-size:28px}#memo .center{position:absolute;inset:0;display:grid;place-items:center;font-size:64px;pointer-events:none}
 </style></head><body>
 <main id="app"></main>
-<nav><button data-tab="cal">Календарь</button><button data-tab="diary">Дневник</button><button data-tab="mood">Настроение</button><button data-tab="lists">Списки</button><button data-tab="data">Ещё</button></nav>
+<nav><button data-tab="cal">Календарь</button><button data-tab="diary">Дневник</button><button data-tab="mood">Настроение</button><button data-tab="lists">Списки</button><button data-tab="history">История</button><button data-tab="data">Данные</button></nav>
 <dialog id="ld"><input id="ltitle" placeholder="Название"><input id="lcat" list="cats" placeholder="Категория (необязательно)"><datalist id="cats"></datalist>
 <textarea id="ltext" rows="8" placeholder="Текст заметки"></textarea><div id="lrows"></div><div class="row"><button type="button" id="ladd">+ Пункт</button></div>
 <div class="row"><button type="button" class="on" id="lsave">Сохранить</button><button type="button" id="lclose">Закрыть</button><button type="button" id="ldel">Удалить</button></div></dialog>
@@ -87,9 +87,9 @@ function calendar(){
  return h+``+(onDay(day).map(card).join('')||`<p class="mute">На этот день записей нет.${view==='day'?' Нажмите на дату вверху, чтобы добавить.':''}</p>`);
 }
 function render(){
- document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.tab===(tab==='history'?'data':tab)?'on':'');
+ document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.tab===tab?'on':'');
  $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='mood'?mood():tab==='lists'?lists():tab==='history'?'<h1>История</h1>'+(items.filter(e=>!hidden(e)).sort((a,b)=>b.date.localeCompare(a.date)).map(card).join('')||'<p class="mute">Пока пусто.</p>')
- :`<h1>Ещё</h1><div class="row"><button data-tab="history">История событий</button></div><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. Файл копии не зашифрован.</p>
+ :`<h1>Данные</h1><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. Файл копии не зашифрован.</p>
  <div class="row"><button id="export">Скачать копию</button></div><label>Восстановить из копии<input type="file" id="import" accept=".json"></label>
  <div class="row"><button id="theme">Сменить тему</button><button id="wipe">Удалить всё</button></div>`;
 }
