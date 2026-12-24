@@ -2,6 +2,7 @@
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dark Life OS</title>
+<link rel="manifest" href="manifest.json"><meta name="theme-color" content="#000000"><link rel="icon" href="icon-192.png">
 <style>
 :root{--bg:#000;--card:#17181b;--line:#2b2d31;--mute:#8b8f97;--fg:#eceef1}
 [data-theme=light]{--bg:#f3f4f6;--card:#fff;--line:#d9dbe0;--mute:#666b73;--fg:#15161a}
@@ -23,8 +24,11 @@ dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-
 #body{min-height:160px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card);overflow-wrap:anywhere}#atts img,#atts video,#atts audio{max-width:100%;display:block}#atts a{color:var(--fg);overflow-wrap:anywhere}
 .grid button{position:relative;touch-action:manipulation;user-select:none}.grid .alc::after{content:'';position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#ff8a1f}
 #memo{position:relative;width:min(260px,100%);aspect-ratio:1;margin:8px auto}#memo button{position:absolute;transform:translate(-50%,-50%);width:58px;height:58px;padding:0;border-radius:50%;font-size:28px}#memo .center{position:absolute;inset:0;display:grid;place-items:center;font-size:64px;pointer-events:none}
+#lock{position:fixed;inset:0;z-index:9;background:var(--bg);padding:60px 24px}#lock[hidden]{display:none}#pform{max-width:420px;margin:auto}
 </style></head><body>
 <main id="app"></main>
+<div id="lock" hidden><form id="pform"><h1 id="ptitle"></h1><p class="mute" id="pinfo"></p><input type="password" id="p1" placeholder="PIN или пароль" autocomplete="off" required><input type="password" id="p2" placeholder="Повторите" autocomplete="off">
+<div class="row"><button class="on">Готово</button><button type="button" id="pcancel">Отмена</button><button type="button" id="pforgot">Забыли PIN?</button></div></form></div>
 <nav><button data-tab="cal">Календарь</button><button data-tab="diary">Дневник</button><button data-tab="mood">Настроение</button><button data-tab="lists">Списки</button><button data-tab="history">История</button><button data-tab="data">Данные</button></nav>
 <dialog id="ld"><input id="ltitle" placeholder="Название"><input id="lcat" list="cats" placeholder="Категория (необязательно)"><datalist id="cats"></datalist>
 <textarea id="ltext" rows="8" placeholder="Текст заметки"></textarea><div id="lrows"></div><div class="row"><button type="button" id="ladd">+ Пункт</button></div>
@@ -54,13 +58,27 @@ const parse=s=>new Date(s+'T12:00');
 const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 let db,items=[],tab='cal',view='month',day=iso(new Date()),editing=null;
 
-const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('darklife',2);
- r.onupgradeneeded=()=>{for(const n of ['items','entries','files'])if(!r.result.objectStoreNames.contains(n))r.result.createObjectStore(n,{keyPath:'id'})};
+const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('darklife',3);
+ r.onupgradeneeded=()=>{for(const n of ['items','entries','files','meta'])if(!r.result.objectStoreNames.contains(n))r.result.createObjectStore(n,{keyPath:'id'})};
  r.onblocked=()=>alert('Закройте другие вкладки с приложением');
  r.onsuccess=()=>{r.result.onversionchange=()=>r.result.close();ok(r.result)};r.onerror=()=>no(r.error)});
 // resolves only after the transaction is committed
-const tx=(mode,fn)=>new Promise((ok,no)=>{const t=db.transaction('items',mode),r=fn(t.objectStore('items'));
- t.oncomplete=()=>ok(r&&r.result);t.onabort=t.onerror=()=>no(t.error)});
+let key=null,salt=null;
+const enc=new TextEncoder(),dec=new TextDecoder();
+const raw=(stores,mode,fn)=>new Promise((ok,no)=>{const t=db.transaction(stores,mode);let q;t.oncomplete=()=>ok(q&&q.result);t.onabort=t.onerror=()=>no(t.error);q=fn(t)});
+const rid=async id=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(salt.join()+id)))].map(x=>x.toString(16).padStart(2,'0')).join('');
+const lockIt=async(data,k=key)=>{const iv=crypto.getRandomValues(new Uint8Array(12));return{iv,c:await crypto.subtle.encrypt({name:'AES-GCM',iv},k,data)}};
+const unlockIt=(iv,c,k=key)=>crypto.subtle.decrypt({name:'AES-GCM',iv},k,c);
+async function seal(v){if(!key)return v;const{blob,...rest}=v,out={id:await rid(v.id),...await lockIt(enc.encode(JSON.stringify(rest)))};
+ if(blob){const x=await lockIt(await blob.arrayBuffer());out.iv2=x.iv;out.b=x.c}return out}
+async function unseal(x){if(!x.c)return x;const v=JSON.parse(dec.decode(await unlockIt(x.iv,x.c)));if(x.b)v.blob=new Blob([await unlockIt(x.iv2,x.b)],{type:v.type});return v}
+// callbacks only collect operations: encryption is async and must finish before the real transaction
+async function run(stores,mode,fn){const ops=[];let read;
+ fn({objectStore:n=>({getAll:()=>{read=n},put:v=>ops.push([n,'put',v]),delete:k=>ops.push([n,'delete',k]),clear:()=>ops.push([n,'clear'])})});
+ if(read)return Promise.all((await raw(read,'readonly',t=>t.objectStore(read).getAll())).map(unseal));
+ for(const o of ops){if(o[1]==='put')o[2]=await seal(o[2]);else if(o[1]==='delete'&&key)o[2]=await rid(o[2])}
+ await raw(stores,mode,t=>{for(const[n,m,x]of ops){const st=t.objectStore(n);m==='clear'?st.clear():st[m](x)}})}
+const tx=(mode,fn)=>run('items',mode,t=>fn(t.objectStore('items')));
 async function reload(){items=await tx('readonly',s=>s.getAll());entries=await run('entries','readonly',t=>t.objectStore('entries').getAll());render()}
 
 const yearly=e=>e.type==='День рождения'||e.type==='Праздник';
@@ -72,7 +90,14 @@ const hidden=e=>e.type==='Алкоголь'||e.type==='Настроение'||e.
 const card=e=>`<div class="ev" data-id="${esc(e.id)}"><b>${esc(e.title||e.type)}</b>
 <div class="mute">${esc([e.type,e.date.split('-').reverse().join('.'),[e.start,e.end].filter(Boolean).join('–'),e.place,e.who&&'с: '+e.who].filter(Boolean).join(', '))}</div>${esc(e.note)}</div>`;
 
-function calendar(){
+function forecast(){const all=items.filter(e=>e.type==='Менструация').map(e=>e.date).sort(),gap=(a,b)=>Math.round((parse(b)-parse(a))/864e5),starts=[],lens=[];
+ all.forEach((x,i)=>{if(!i||gap(all[i-1],x)>2){starts.push(x);lens.push(1)}else lens[lens.length-1]=gap(starts.at(-1),x)+1});
+ const c=starts.slice(1).map((x,i)=>gap(starts[i],x)).filter(n=>n>=15&&n<=60).slice(-6),days=new Set();
+ if(!c.length)return{days,text:all.length?'Для прогноза отметьте хотя бы два цикла.':''};
+ const next=parse(starts.at(-1));next.setDate(next.getDate()+Math.round(c.reduce((a,b)=>a+b)/c.length));
+ const n=Math.round(lens.reduce((a,b)=>a+b)/lens.length),x=new Date(next);for(let i=0;i<n;i++){days.add(iso(x));x.setDate(x.getDate()+1)}
+ return{days,text:`◇ Следующий цикл примерно с ${iso(next).split('-').reverse().join('.')}. Это грубая оценка по вашим отметкам, не средство контрацепции.`}}
+function calendar(){const fc=forecast();
  const d=parse(day),first=new Date(d.getFullYear(),d.getMonth(),1,12);
  let h=`<div class="row"><button data-step="-1" aria-label="Назад">‹</button><h1 ${view==='day'?'data-add':''}>${d.toLocaleDateString('ru',view==='day'?{day:'numeric',month:'long'}:{month:'long',year:'numeric'})}</h1><button data-step="1" aria-label="Вперёд">›</button></div>
  <div class="row">${[['month','Месяц'],['week','Неделя'],['day','День']].map(([v,n])=>`<button data-view="${v}" class="${v===view?'on':''}">${n}</button>`).join('')}</div>`;
@@ -81,17 +106,17 @@ function calendar(){
   const n=view==='week'?7:Math.ceil(((first.getDay()+6)%7+new Date(d.getFullYear(),d.getMonth()+1,0).getDate())/7)*7;
   h+='<div class="grid">'+'Пн Вт Ср Чт Пт Сб Вс'.split(' ').map(x=>`<span class="mute">${x}</span>`).join('');
   for(let i=0;i<n;i++){const c=new Date(start);c.setDate(c.getDate()+i);const k=iso(c),ev=onDay(k);
-   h+=`<button data-day="${k}" class="${drank(k)?'alc':''} ${k===day?'sel':''} ${c.getMonth()!==d.getMonth()?'mute':''}">${c.getDate()}<small>${ev.some(e=>e.type==='Менструация')?'◆':ev.length?'•':''}</small></button>`}
+   h+=`<button data-day="${k}" class="${drank(k)?'alc':''} ${k===day?'sel':''} ${c.getMonth()!==d.getMonth()?'mute':''}">${c.getDate()}<small>${ev.some(e=>e.type==='Менструация')?'◆':ev.length?'•':fc.days.has(k)?'◇':''}</small></button>`}
   h+='</div>';
  }
- return h+``+(onDay(day).map(card).join('')||`<p class="mute">На этот день записей нет.${view==='day'?' Нажмите на дату вверху, чтобы добавить.':''}</p>`);
+ return h+`<p class="mute">${fc.text}</p>`+(onDay(day).map(card).join('')||`<p class="mute">На этот день записей нет.${view==='day'?' Нажмите на дату вверху, чтобы добавить.':''}</p>`);
 }
 function render(){
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.tab===tab?'on':'');
  $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='mood'?mood():tab==='lists'?lists():tab==='history'?history_()
  :`<h1>Данные</h1><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. Файл копии не зашифрован.</p>
  <div class="row"><button id="export">Скачать копию</button></div><label>Восстановить из копии<input type="file" id="import" accept=".json"></label>
- <div class="row"><button id="theme">Сменить тему</button><button id="wipe">Удалить всё</button></div>`;
+ <div class="row"><button id="pinbtn">${key?'Отключить PIN':'Включить PIN'}</button><button id="theme">Сменить тему</button><button id="wipe">Удалить всё</button></div>`;
 }
 function edit(e){editing=e;const f=$('#form');f.reset();
  for(const el of f.elements)if(el.name)el.value=e[el.name]||(el.name==='type'?'Событие':el.name==='date'?day:'');
@@ -121,7 +146,6 @@ $('#form').onsubmit=async ev=>{ev.preventDefault();
   day=v.date;$('#dlg').close();await reload()}catch(e){alert('Не сохранено: '+(e&&e.message))}};
 
 let entries=[],query='',cur=null,files=[],removed=[],dirty=false,rec=null,urls=[];
-const run=(stores,mode,fn)=>new Promise((ok,no)=>{const t=db.transaction(stores,mode);let q;t.oncomplete=()=>ok(q&&q.result);t.onabort=t.onerror=()=>no(t.error);q=fn(t)});
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2);
 const doc=h=>new DOMParser().parseFromString(h||'','text/html').body;
 function clean(h){const b=doc(h);b.querySelectorAll('script,style').forEach(n=>n.remove());
@@ -282,6 +306,34 @@ function history_(){
  .sort((a,b)=>b.d.localeCompare(a.d)||b.t.localeCompare(a.t));
  let last='';
  return'<h1>История</h1>'+(all.map(x=>{const head=x.d!==last?`<h2 style="font-size:16px;margin:22px 0 6px;border-bottom:1px solid var(--line);padding-bottom:4px">${x.d.split('-').reverse().join('.')}</h2>`:'';last=x.d;return head+x.h}).join('')||'<p class="mute">Пока пусто.</p>')}
+
+const derive=async(pin,salt)=>crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},await crypto.subtle.importKey('raw',enc.encode(pin),'PBKDF2',false,['deriveKey']),{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+const meta=()=>raw('meta','readonly',t=>t.objectStore('meta').get('lock'));
+let lockMeta=null;
+function pinScreen(setting){$('#p1').value=$('#p2').value='';$('#ptitle').textContent=setting?'Новый PIN':'Введите PIN';
+ $('#pinfo').textContent=setting?'Не меньше 6 знаков. Чем длиннее, тем надёжнее. Забытый PIN восстановить нельзя: сначала скачайте копию.':'';
+ $('#p2').hidden=$('#pcancel').hidden=!setting;$('#p2').required=setting;$('#pforgot').hidden=setting;$('#lock').hidden=false}
+// re-encrypts everything and switches the lock record in one transaction
+async function rekey(newKey,newSalt){const names=['items','entries','files'],data={};
+ for(const n of names)data[n]=await run(n,'readonly',t=>t.objectStore(n).getAll());
+ const old=[key,salt];key=newKey;salt=newSalt;
+ try{const out={};for(const n of names){out[n]=[];for(const v of data[n])out[n].push(await seal(v))}
+  const m=key&&{id:'lock',salt,...await lockIt(enc.encode('ok'))};
+  await raw([...names,'meta'],'readwrite',t=>{for(const n of names){const st=t.objectStore(n);st.clear();out[n].forEach(v=>st.put(v))}m?t.objectStore('meta').put(m):t.objectStore('meta').clear()})
+ }catch(e){[key,salt]=old;throw e}}
+$('#pform').onsubmit=async ev=>{ev.preventDefault();const pin=$('#p1').value;
+ try{if(!$('#p2').hidden){if(pin.length<6)return alert('Нужно не меньше 6 знаков.');if(pin!==$('#p2').value)return alert('PIN не совпадает.');
+   const sl=crypto.getRandomValues(new Uint8Array(16));await rekey(await derive(pin,sl),sl);$('#lock').hidden=true;render()}
+  else{const k=await derive(pin,lockMeta.salt);try{await unlockIt(lockMeta.iv,lockMeta.c,k)}catch{return alert('Неверный PIN.')}
+   key=k;salt=lockMeta.salt;$('#p1').value='';await reload();$('#lock').hidden=true}}catch(e){alert('Ошибка: '+e.message)}};
+document.addEventListener('click',async ev=>{const id=ev.target.id;try{
+ if(id==='pinbtn'){if(!key)pinScreen(true);else if(confirm('Отключить PIN и расшифровать записи?')){await rekey(null,null);render()}}
+ else if(id==='pcancel')$('#lock').hidden=true;
+ else if(id==='pforgot'&&confirm('Без PIN записи не открыть. Удалить ВСЕ данные?')&&confirm('Точно удалить? Вернуть можно только из копии.')){db.close();indexedDB.deleteDatabase('darklife').onsuccess=()=>location.reload()}
+ }catch(e){alert('Ошибка: '+e.message)}});
+let hiddenAt=0;
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hiddenAt=Date.now();else if(key&&Date.now()-hiddenAt>120000&&!document.querySelector('dialog[open]'))location.reload()});
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 try{document.documentElement.dataset.theme=localStorage.theme||'dark'}catch{}
-open().then(d=>{db=d;navigator.storage?.persist?.();return reload()}).catch(()=>$('#app').textContent='Хранилище недоступно. Откройте сайт в обычной вкладке, не в режиме инкогнито.');
+open().then(d=>{db=d;navigator.storage?.persist?.();return meta().then(m=>{lockMeta=m;if(m)pinScreen(false);else return reload()})}).catch(()=>$('#app').textContent='Хранилище недоступно. Откройте сайт в обычной вкладке, не в режиме инкогнито.');
 </script></body></html>
