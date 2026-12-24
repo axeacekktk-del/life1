@@ -88,7 +88,7 @@ function calendar(){
 }
 function render(){
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.tab===tab?'on':'');
- $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='mood'?mood():tab==='lists'?lists():tab==='history'?'<h1>История</h1>'+(items.filter(e=>!hidden(e)).sort((a,b)=>b.date.localeCompare(a.date)).map(card).join('')||'<p class="mute">Пока пусто.</p>')
+ $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='mood'?mood():tab==='lists'?lists():tab==='history'?history_()
  :`<h1>Данные</h1><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. Файл копии не зашифрован.</p>
  <div class="row"><button id="export">Скачать копию</button></div><label>Восстановить из копии<input type="file" id="import" accept=".json"></label>
  <div class="row"><button id="theme">Сменить тему</button><button id="wipe">Удалить всё</button></div>`;
@@ -267,6 +267,19 @@ $('#ld').addEventListener('input',e=>{changed=true;const d=e.target.dataset;if(d
 $('#ld').addEventListener('cancel',e=>{e.preventDefault();closeDoc()});
 document.addEventListener('change',async e=>{const d=e.target.dataset;if(!d.chk)return;const x=structuredClone(docs().find(i=>i.id===d.chk));x.rows[+d.i].done=e.target.checked;
  try{await tx('readwrite',o=>o.put(x));await reload()}catch(err){alert('Не сохранено: '+err.message)}});
+
+function history_(){
+ const hm=ms=>{const d=new Date(ms);return pad(d.getHours())+':'+pad(d.getMinutes())};
+ const box=(attr,title,text)=>`<div class="ev" ${attr}><b>${esc(title)}</b>${text?'\n'+esc(text):''}</div>`;
+ const all=items.map(e=>{const made=hm(parseInt(e.id.slice(0,8),36));
+  if(e.type==='Алкоголь')return{d:e.date,t:'',h:'<div class="ev"><span style="color:#ff8a1f">●</span> Алкоголь</div>'};
+  if(e.type==='Настроение')return{d:e.date,t:e.time,h:box(`data-mood="${esc(e.id)}"`,`${e.emoji} Настроение, ${e.time}`,e.note)};
+  if(e.type==='Список'||e.type==='Заметка')return{d:e.date,t:made,h:box(`data-doc="${esc(e.id)}"`,`${e.type}: ${e.title||'без названия'}`,e.type==='Список'?(e.rows||[]).map(x=>(x.done?'☑ ':'☐ ')+x.t).join('\n'):e.text)};
+  return{d:e.date,t:e.start||'',h:card(e)}})
+ .concat(entries.map(e=>({d:iso(new Date(e.created)),t:hm(e.created),h:box(`data-entry="${esc(e.id)}"`,'Дневник: '+(e.title||'без заголовка'),doc(e.html.replace(/</g,' <')).textContent.trim().slice(0,200))})))
+ .sort((a,b)=>b.d.localeCompare(a.d)||b.t.localeCompare(a.t));
+ let last='';
+ return'<h1>История</h1>'+(all.map(x=>{const head=x.d!==last?`<h2 style="font-size:16px;margin:22px 0 6px;border-bottom:1px solid var(--line);padding-bottom:4px">${x.d.split('-').reverse().join('.')}</h2>`:'';last=x.d;return head+x.h}).join('')||'<p class="mute">Пока пусто.</p>')}
 try{document.documentElement.dataset.theme=localStorage.theme||'dark'}catch{}
 open().then(d=>{db=d;navigator.storage?.persist?.();return reload()}).catch(()=>$('#app').textContent='Хранилище недоступно. Откройте сайт в обычной вкладке, не в режиме инкогнито.');
 </script></body></html>
