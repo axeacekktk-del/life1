@@ -17,14 +17,16 @@ input,select,textarea{width:100%;margin:4px 0}
 .grid .sel{background:var(--card);border-color:var(--fg)}.grid small{display:block;height:8px;line-height:8px;color:var(--mute)}
 .ev{background:var(--card);border-radius:14px;padding:12px 14px;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
 .mute{color:var(--mute)}
-nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:8px;background:var(--bg);border-top:1px solid var(--line);padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
-nav button{font-size:14px;padding:10px 4px;flex:1;max-width:160px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;justify-content:center;gap:4px;background:var(--bg);border-top:1px solid var(--line);padding:10px 10px calc(10px + env(safe-area-inset-bottom))}
+nav button{font-size:11px;min-width:0;padding:10px 1px;flex:1;max-width:160px}
 dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:18px;width:min(94vw,480px)}
 #body{min-height:160px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--card);overflow-wrap:anywhere}#atts img,#atts video,#atts audio{max-width:100%;display:block}#atts a{color:var(--fg);overflow-wrap:anywhere}
 .grid button{position:relative;touch-action:manipulation;user-select:none}.grid .alc::after{content:'';position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#ff8a1f}
 </style></head><body>
 <main id="app"></main>
-<nav><button data-tab="cal">Календарь</button><button data-tab="diary">Дневник</button><button data-tab="history">История</button><button data-tab="data">Данные</button></nav>
+<nav><button data-tab="cal">Календарь</button><button data-tab="diary">Дневник</button><button data-tab="mood">Настроение</button><button data-tab="history">История</button><button data-tab="data">Данные</button></nav>
+<dialog id="md"><h1 id="mhead"></h1><textarea id="mnote" rows="3" placeholder="Комментарий"></textarea><div id="memo" class="row" style="flex-wrap:wrap"></div>
+<div class="row"><button type="button" class="on" id="msave">Сохранить</button><button type="button" id="mclose">Отмена</button><button type="button" id="mdel">Удалить</button></div></dialog>
 <dialog id="ed"><div class="row"><button type="button" data-cmd="bold"><b>Ж</b></button><button type="button" data-cmd="italic"><i>К</i></button><button type="button" data-cmd="underline"><u>Ч</u></button><button type="button" data-cmd="formatBlock">H</button><button type="button" data-cmd="insertUnorderedList">•</button></div>
 <input id="etitle" placeholder="Заголовок"><div id="body" contenteditable="true" aria-label="Текст записи"></div>
 <div id="atts"></div><label>Прикрепить файлы<input type="file" id="dadd" multiple></label>
@@ -58,10 +60,11 @@ const tx=(mode,fn)=>new Promise((ok,no)=>{const t=db.transaction('items',mode),r
 async function reload(){items=await tx('readonly',s=>s.getAll());entries=await run('entries','readonly',t=>t.objectStore('entries').getAll());render()}
 
 const yearly=e=>e.type==='День рождения'||e.type==='Праздник';
-const onDay=d=>items.filter(e=>e.type!=='Алкоголь'&&(e.date===d||(yearly(e)&&e.date<d&&e.date.slice(5)===d.slice(5)))).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
+const onDay=d=>items.filter(e=>!hidden(e)&&(e.date===d||(yearly(e)&&e.date<d&&e.date.slice(5)===d.slice(5)))).sort((a,b)=>(a.start||'').localeCompare(b.start||''));
 const drank=d=>items.some(e=>e.id==='alc-'+d);
 let lastTap={};
 async function toggleDrink(d){const id='alc-'+d,on=drank(d);await tx('readwrite',o=>on?o.delete(id):o.put({id,type:'Алкоголь',date:d}));await reload()}
+const hidden=e=>e.type==='Алкоголь'||e.type==='Настроение';
 const card=e=>`<div class="ev" data-id="${esc(e.id)}"><b>${esc(e.title||e.type)}</b>
 <div class="mute">${esc([e.type,e.date.split('-').reverse().join('.'),[e.start,e.end].filter(Boolean).join('–'),e.place,e.who&&'с: '+e.who].filter(Boolean).join(', '))}</div>${esc(e.note)}</div>`;
 
@@ -81,7 +84,7 @@ function calendar(){
 }
 function render(){
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.tab===tab?'on':'');
- $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='history'?'<h1>История</h1>'+(items.filter(e=>e.type!=='Алкоголь').sort((a,b)=>b.date.localeCompare(a.date)).map(card).join('')||'<p class="mute">Пока пусто.</p>')
+ $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='mood'?mood():tab==='history'?'<h1>История</h1>'+(items.filter(e=>!hidden(e)).sort((a,b)=>b.date.localeCompare(a.date)).map(card).join('')||'<p class="mute">Пока пусто.</p>')
  :`<h1>Данные</h1><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. Файл копии не зашифрован.</p>
  <div class="row"><button id="export">Скачать копию</button></div><label>Восстановить из копии<input type="file" id="import" accept=".json"></label>
  <div class="row"><button id="theme">Сменить тему</button><button id="wipe">Удалить всё</button></div>`;
@@ -178,6 +181,57 @@ document.addEventListener('change',async e=>{const t=e.target;try{
  else if(t.id==='import')alert('Восстановлено записей: '+await restore(t.files[0]))}catch(x){alert('Не удалось: '+x.message)}});
 $('#ed').addEventListener('cancel',e=>{e.preventDefault();closeEntry()});
 addEventListener('beforeunload',e=>{if($('#ed').open&&dirty)e.preventDefault()});
+
+const EMO={'🥰':5,'😄':5,'🙂':4,'😌':4,'😐':3,'😴':3,'😔':2,'😰':2,'😢':1,'😡':1};
+let mmode='marks',per='week',anchor=iso(new Date()),other='',mark=null;
+const marks=()=>items.filter(e=>e.type==='Настроение').sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
+const emoButtons=sel=>Object.keys(EMO).map(x=>`<button type="button" data-emo="${x}" class="${x===sel?'on':''}" style="font-size:24px;padding:6px 10px">${x}</button>`).join('');
+const range=d=>{const a=parse(d),b=parse(d);
+ if(per==='week'){a.setDate(a.getDate()-(a.getDay()+6)%7);b.setTime(a);b.setDate(b.getDate()+6)}
+ if(per==='month'){a.setDate(1);b.setMonth(b.getMonth()+1,0)}return[iso(a),iso(b)]};
+function shift(d,n){const x=parse(d);if(per==='month'){x.setDate(1);x.setMonth(x.getMonth()+n)}else x.setDate(x.getDate()+n*(per==='week'?7:1));return iso(x)}
+function summary(d){const [a,b]=range(d),m=marks().filter(e=>e.date>=a&&e.date<=b).reverse();
+ return{a,b,m,avg:m.length?m.reduce((t,e)=>t+EMO[e.emoji],0)/m.length:null}}
+function graph({a,b,m}){if(!m.length)return'<p class="mute">Нет отметок за этот период.</p>';
+ let pts;
+ if(per==='day')pts=m.map(e=>{const[h,i]=e.time.split(':');return[(+h*60+ +i)/1440,EMO[e.emoji]]});
+ else{const n=Math.round((parse(b)-parse(a))/864e5),by={};m.forEach(e=>(by[e.date]=by[e.date]||[]).push(EMO[e.emoji]));
+  pts=Object.entries(by).map(([d,v])=>[Math.round((parse(d)-parse(a))/864e5)/n,v.reduce((x,y)=>x+y)/v.length])}
+ const xy=pts.map(([x,y])=>[24+x*286,130-(y-1)*30]);
+ const short=d=>d.slice(8)+'.'+d.slice(5,7);
+ return`<svg viewBox="0 0 320 160" width="100%" role="img" aria-label="График настроения" fill="currentColor" font-size="10">${[1,2,3,4,5].map(v=>`<text x="4" y="${134-(v-1)*30}">${v}</text><path d="M18 ${130-(v-1)*30}H316" stroke="var(--line)"/>`).join('')}
+ <polyline points="${xy.join(' ')}" fill="none" stroke="currentColor" stroke-width="2"/>${xy.map(([x,y])=>`<circle cx="${x}" cy="${y}" r="4"/>`).join('')}
+ <text x="18" y="155">${per==='day'?'00:00':short(a)}</text><text x="316" y="155" text-anchor="end">${per==='day'?'24:00':short(b)}</text></svg>`}
+const label=x=>[x.a,x.b].filter((v,i,l)=>l.indexOf(v)===i).map(v=>v.split('-').reverse().join('.')).join(' – ');
+const stat=x=>`<div class="ev" style="flex:1"><div class="mute">${label(x)}</div>Отметок: <b>${x.m.length}</b>\nСреднее: <b>${x.avg===null?'нет':x.avg.toFixed(1)}</b></div>`;
+function mood(){
+ let h=`<h1>Настроение</h1><div class="row">${[['marks','Отметки'],['stats','Статистика']].map(([v,n])=>`<button data-mmode="${v}" class="${mmode===v?'on':''}">${n}</button>`).join('')}</div>`;
+ if(mmode==='marks'){let last='';
+  return h+`<div class="row" style="flex-wrap:wrap">${emoButtons()}</div>`+(marks().map(e=>{const head=e.date!==last?`<p class="mute">${e.date.split('-').reverse().join('.')}</p>`:'';last=e.date;
+   return head+`<div class="ev" data-mood="${esc(e.id)}">${esc(e.emoji)} <span class="mute">${esc(e.time)}</span> ${esc(e.note)}</div>`}).join('')||'<p class="mute">Нажмите на эмодзи, чтобы сделать первую отметку.</p>')}
+ const now=summary(anchor),prev=summary(other||shift(anchor,-1));
+ return h+`<div class="row">${[['day','День'],['week','Неделя'],['month','Месяц']].map(([v,n])=>`<button data-per="${v}" class="${per===v?'on':''}">${n}</button>`).join('')}</div>
+ <div class="row"><button data-shift="-1" aria-label="Назад">‹</button><span style="flex:1;text-align:center">${label(now)}</span><button data-shift="1" aria-label="Вперёд">›</button></div>
+ ${graph(now)}<p class="mute">Шкала: от 1 (😢 😡) до 5 (🥰 😄).</p>
+ <label>Сравнить с периодом, где есть дата<input type="date" id="other" value="${other||shift(anchor,-1)}"></label>
+ <div class="row" style="align-items:stretch">${stat(now)}${stat(prev)}</div>
+ ${now.avg!==null&&prev.avg!==null?`<p>Разница средних: ${(now.avg-prev.avg>0?'+':'')+(now.avg-prev.avg).toFixed(1)}</p>`:''}`}
+function openMark(m){mark=m;$('#mhead').textContent=m.date.split('-').reverse().join('.')+', '+m.time;$('#mnote').value=m.note||'';$('#memo').innerHTML=emoButtons(m.emoji);$('#mdel').hidden=!m.id;$('#md').showModal()}
+document.addEventListener('click',async ev=>{const t=ev.target.closest('[data-mmode],[data-per],[data-shift],[data-emo],[data-mood],#msave,#mclose,#mdel');if(!t||!db)return;const s=t.dataset;
+ try{
+ if(s.mmode){mmode=s.mmode;render()}
+ else if(s.per){per=s.per;other='';render()}
+ else if(s.shift){anchor=shift(anchor,+s.shift);other='';render()}
+ else if(s.mood)openMark(marks().find(e=>e.id===s.mood));
+ else if(s.emo&&$('#md').open){mark={...mark,emoji:s.emo};$('#memo').innerHTML=emoButtons(s.emo)}
+ else if(s.emo){const n=new Date(),date=iso(n);
+  if(marks().filter(e=>e.date===date).length>=10)return alert('За сегодня уже 10 отметок.');
+  openMark({type:'Настроение',date,time:pad(n.getHours())+':'+pad(n.getMinutes()),emoji:s.emo})}
+ else if(t.id==='mclose')$('#md').close();
+ else if(t.id==='msave'){await tx('readwrite',o=>o.put({...mark,id:mark.id||uid(),note:$('#mnote').value.trim()}));$('#md').close();await reload()}
+ else if(confirm('Удалить отметку?')){await tx('readwrite',o=>o.delete(mark.id));$('#md').close();await reload()}
+ }catch(e){alert('Ошибка: '+(e&&e.message))}});
+document.addEventListener('change',e=>{if(e.target.id==='other'){other=e.target.value;render()}});
 try{document.documentElement.dataset.theme=localStorage.theme||'dark'}catch{}
 open().then(d=>{db=d;navigator.storage?.persist?.();return reload()}).catch(()=>$('#app').textContent='Хранилище недоступно. Откройте сайт в обычной вкладке, не в режиме инкогнито.');
 </script></body></html>
