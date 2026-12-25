@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <title>Dark Life OS</title>
 <link rel="manifest" href="manifest.json"><meta name="theme-color" content="#000000"><link rel="icon" href="icon-192.png">
 <style>
@@ -46,6 +46,15 @@ input[type=checkbox]:checked{background:#000}input[type=checkbox]:checked::after
 .quick{display:grid;justify-items:start;text-align:left;gap:10px;border:0;border-radius:20px;padding:16px;min-width:0}.quick.m{background:rgba(255,110,150,.17)}.quick.m svg{color:#ff8fb1}.quick.s{background:rgba(190,140,255,.14)}.quick.s svg{color:#d3a6e8}.quick small{color:var(--mute)}
 .wide{width:100%;margin-top:10px;padding:16px;border:1px solid var(--line);border-radius:18px}
 .rec{border-radius:24px;padding:16px;white-space:normal}.rec>div{margin-bottom:8px}.rec svg{vertical-align:middle}.pill{background:var(--field);border-radius:20px;padding:4px 12px;color:var(--mute);font-size:14px;white-space:nowrap}.line{border-top:1px solid var(--line);padding-top:10px;margin:0!important}
+#ed{width:100%;height:100%;max-width:100%;max-height:100%;margin:0;border:0;border-radius:0;padding:0 16px;overflow-x:hidden}#ed[open]{display:flex;flex-direction:column}
+.top{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;justify-content:space-between;padding:calc(12px + env(safe-area-inset-top)) 0 10px}.top button{width:46px;height:46px;padding:0;border-radius:50%;font-size:20px}
+#etitle{border:0;background:none;font-size:26px;font-weight:700;padding:10px 0;flex:none}#body{flex:1 0 auto;min-height:45vh;border:0;background:none;padding:0 0 20px;font-size:17px;outline:0}#body:empty::before{content:attr(data-ph);color:var(--mute)}
+#body img,#rbody img{max-width:100%;border-radius:18px;margin:8px 0;display:block}.extra{flex-wrap:wrap;font-size:14px}.extra label{padding:10px;border:1px solid var(--line);border-radius:12px}
+.bar{position:sticky;bottom:0;background:var(--bg);display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 0 calc(10px + env(safe-area-inset-bottom))}.tools{flex:1;min-width:0;display:flex;overflow-x:auto;background:var(--card);border-radius:28px;padding:4px}.tools button{flex:none;width:42px;height:44px;padding:0;border:0;background:none}
+#plus{width:54px;height:54px;flex:none;border-radius:50%;padding:0;font-size:30px}#swatches{width:100%;display:flex;gap:10px;justify-content:center}#swatches[hidden]{display:none}#swatches button{width:38px;height:38px;padding:0;border-radius:50%}
+.msg{position:relative;white-space:normal;border-radius:22px 22px 22px 6px;width:92%;padding:14px 16px}.msg>b{display:block;font-size:17px;margin-bottom:4px}.msg time{display:block;text-align:right;color:var(--mute);font-size:12px;margin-top:6px}
+.msg.good{margin-left:auto;border-radius:22px 22px 6px 22px;background:rgba(80,200,140,.18);width:84%}.msg.bad{background:rgba(150,120,190,.17);width:84%}.badge{float:right;font-style:normal;color:var(--mute);margin-left:8px}
+.pics{display:flex;gap:6px;margin-top:6px}.pics:empty{display:none}.pics img{flex:1;min-width:0;max-width:100%;height:110px;object-fit:cover;border-radius:14px}
 </style></head><body>
 <main id="app"></main>
 <div id="lock" hidden><form id="pform"><h1 id="ptitle"></h1><p class="mute" id="pinfo"></p><input type="password" id="p1" placeholder="PIN или пароль" autocomplete="off" required><input type="password" id="p2" placeholder="Повторите" autocomplete="off">
@@ -58,11 +67,10 @@ input[type=checkbox]:checked{background:#000}input[type=checkbox]:checked::after
 <div class="row"><button type="button" class="on" id="msave">Добавить</button><button type="button" id="mclose">Отменить</button><button type="button" id="mdel">Удалить</button></div></dialog>
 <dialog id="rd"><div class="row"><button type="button" id="rclose">Закрыть</button><button type="button" id="redit">Редактировать</button></div><div id="rbody"></div></dialog>
 <dialog id="ask"><form method="dialog"><p>PIN, с которым создавалась копия</p><input type="password" id="apin"><div class="row"><button class="on" value="ok">Расшифровать</button><button value="">Отмена</button></div></form></dialog>
-<dialog id="ed"><div class="row"><button type="button" data-cmd="bold"><b>Ж</b></button><button type="button" data-cmd="italic"><i>К</i></button><button type="button" data-cmd="underline"><u>Ч</u></button><button type="button" data-cmd="formatBlock">H</button><button type="button" data-cmd="insertUnorderedList">•</button></div>
-<input id="etitle" placeholder="Заголовок"><div id="body" contenteditable="true" aria-label="Текст записи"></div>
-<div id="atts"></div><label>Прикрепить файлы<input type="file" id="dadd" multiple></label>
-<div class="row"><button type="button" id="drec">Записать голос</button></div>
-<div class="row"><button type="button" class="on" id="dsave">Сохранить</button><button type="button" id="dclose">Закрыть</button><button type="button" id="ddel">Удалить</button></div></dialog>
+<dialog id="ed"><div class="top"><button type="button" id="dclose" aria-label="Закрыть">✕</button><span><button type="button" data-fmt="undo" aria-label="Отменить">↶</button> <button type="button" data-fmt="redo" aria-label="Повторить">↷</button></span><button type="button" id="dsave" class="on" aria-label="Сохранить">✓</button></div>
+<input id="etitle" placeholder="Заголовок"><div id="body" contenteditable="true" data-ph="Напишите что-нибудь…" aria-label="Текст записи"></div>
+<div id="atts"></div><div class="row extra"><label id="dlabel">📎 Файл<input type="file" id="dadd" multiple hidden></label><button type="button" id="drec">Записать голос</button><button type="button" id="ddel">Удалить</button></div>
+<div class="bar"><div id="swatches" hidden></div><div class="tools"><button type="button" data-fmt="bold"><b>B</b></button><button type="button" data-fmt="italic"><i>I</i></button><button type="button" data-fmt="underline"><u>U</u></button><button type="button" data-fmt="strikeThrough"><s>S</s></button><button type="button" data-pal="foreColor" aria-label="Цвет текста"><u style="text-decoration-color:#ff6b8a">A</u></button><button type="button" data-pal="hiliteColor" aria-label="Выделение">🖍</button><button type="button" data-fmt="head">Aa</button><button type="button" data-fmt="justifyLeft" aria-label="По левому краю">⇤</button><button type="button" data-fmt="justifyCenter" aria-label="По центру">↔</button><button type="button" data-fmt="justifyRight" aria-label="По правому краю">⇥</button><button type="button" data-fmt="insertUnorderedList" aria-label="Список">☰</button></div><button type="button" id="plus" class="on" aria-label="Добавить фото">+</button><input type="file" id="pics" accept="image/*" multiple hidden></div></dialog>
 <dialog id="dayd" class="sheet"></dialog>
 <dialog id="dlg" class="sheet"><form id="form">
 <div class="head"><h2 id="ftitle"></h2><button type="button" class="x" data-fclose aria-label="Закрыть">✕</button></div>
@@ -197,20 +205,23 @@ const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2);
 const doc=h=>new DOMParser().parseFromString(h||'','text/html').body;
 function clean(h){const b=doc(h);b.querySelectorAll('script,style').forEach(n=>n.remove());
  for(const n of [...b.querySelectorAll('*')].reverse()){
-  if(/^(B|STRONG|I|EM|U|H2|H3|UL|OL|LI|P|DIV|BR)$/.test(n.tagName))[...n.attributes].forEach(a=>n.removeAttribute(a.name));
-  else n.replaceWith(...n.childNodes)}
+  if(!/^(B|STRONG|I|EM|U|S|STRIKE|H2|H3|UL|OL|LI|P|DIV|BR|SPAN|FONT|IMG)$/.test(n.tagName)){n.replaceWith(...n.childNodes);continue}
+  const c=n.style.color||n.getAttribute('color'),bg=n.style.backgroundColor,al=n.style.textAlign||n.getAttribute('align'),f=n.getAttribute('data-f');
+  [...n.attributes].forEach(a=>n.removeAttribute(a.name));
+  if(n.tagName==='IMG'){/^\w+$/.test(f||'')?n.setAttribute('data-f',f):n.remove();continue}
+  if(c)n.style.color=c;if(bg)n.style.backgroundColor=bg;if(al)n.style.textAlign=al}
  return b.innerHTML}
-const list=()=>entries.filter(e=>(e.title+' '+doc(e.html.replace(/</g,' <')).textContent).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.created-a.created)
- .map(e=>e.sign?`<div class="ev" data-entry="${esc(e.id)}" style="display:flex;gap:12px;white-space:normal"><b style="font-size:24px">${e.sign==='+'?'+':'−'}</b><div style="border-left:2px solid var(--mute);padding-left:12px;min-width:0"><b>${esc(e.title)}</b><div>${esc(doc(e.html.replace(/</g,' <')).textContent.trim().slice(0,100))}</div><div class="mute">${new Date(e.created).toLocaleString('ru')}</div></div></div>`:`<div class="ev" data-entry="${esc(e.id)}"><b>${esc(e.title||'Без заголовка')}</b><div class="mute">${new Date(e.created).toLocaleString('ru')}</div>${esc(doc(e.html.replace(/</g,' <')).textContent.trim().slice(0,100))}</div>`).join('')||'<p class="mute">Записей не найдено.</p>';
+const list=()=>(queueMicrotask(paintPics),entries.filter(e=>(e.title+' '+doc(e.html.replace(/</g,' <')).textContent).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>b.created-a.created)
+ .map(e=>`<div class="ev msg ${e.sign==='+'?'good':e.sign?'bad':''}" data-entry="${esc(e.id)}">${e.sign?`<i class="badge">${e.sign==='+'?'✦':'−'}</i>`:''}${e.title?`<b>${esc(e.title)}</b>`:''}<div class="prev">${esc(doc(e.html.replace(/</g,' <')).textContent.trim().slice(0,160))}</div><div class="pics" data-of="${esc(e.id)}"></div><time>${new Date(e.created).toLocaleString('ru',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}</time></div>`).join('')||'<p class="mute">Записей не найдено.</p>');
 const diary=()=>`<h1>Дневник</h1><input id="q" placeholder="Поиск по записям" value="${esc(query)}"><div class="row"><button class="on" data-entry="">Новая запись</button></div><div id="list">${list()}</div><button class="fab" data-entry="" data-sign="-" aria-label="Плохая запись" style="right:70px">−</button><button class="fab" data-entry="" data-sign="+" aria-label="Хорошая запись" style="right:12px">+</button>`;
-const free=()=>{urls.forEach(URL.revokeObjectURL);urls=[];$('#atts').innerHTML=''};
-function showFiles(){free();$('#atts').innerHTML=files.map(f=>{const u=URL.createObjectURL(f.blob);urls.push(u);
+const free=()=>{eUrls.forEach(u=>URL.revokeObjectURL(u));eUrls.clear();urls.forEach(URL.revokeObjectURL);urls=[];$('#atts').innerHTML=''};
+function showFiles(){free();$('#atts').innerHTML=files.filter(f=>!f.inline).map(f=>{const u=URL.createObjectURL(f.blob);urls.push(u);
  const m=/^image\//.test(f.type)?`<img src="${u}" alt="">`:/^video\//.test(f.type)?`<video controls src="${u}"></video>`:/^audio\//.test(f.type)?`<audio controls src="${u}"></audio>`:'';
  return `<div class="ev">${m}<a href="${u}" download="${esc(f.name)}">Скачать: ${esc(f.name)}</a> <button type="button" data-rm="${esc(f.id)}">Убрать</button></div>`}).join('')}
 async function openEntry(id,sign){cur=entries.find(e=>e.id===id)||{id:uid(),title:'',html:'',sign};
  $('#dadd').accept=cur.sign?'image/*':'';$('#drec').hidden=!!cur.sign;
- files=(await run('files','readonly',t=>t.objectStore('files').getAll())).filter(f=>f.entryId===cur.id);
- removed=[];dirty=false;$('#etitle').value=cur.title;$('#body').innerHTML=clean(cur.html);$('#ddel').hidden=!cur.created;showFiles();$('#ed').showModal()}
+ files=(await allFiles()).filter(f=>f.entryId===cur.id);const used=refs(cur.html);files.forEach(f=>f.inline=used.has(f.id));
+ removed=[];dirty=false;$('#etitle').value=cur.title;$('#body').innerHTML=clean(cur.html);$('#ddel').hidden=!cur.created;showFiles();hydrate($('#body'),files,eUrls);$('#dlabel').hidden=!!cur.sign;$('#swatches').hidden=true;$('#ed').showModal();$('#ed').scrollTop=0;$('.tools').scrollLeft=0}
 function addFile(blob,name){if(cur.sign&&(files.length>=5||!blob.type.startsWith('image/')))return alert('Здесь можно добавить только фото, не больше пяти.');if(blob.size>100e6)return alert(name+': больше 100 МБ, не добавлен');
  files.push({id:uid(),entryId:cur.id,name,type:blob.type,blob,fresh:true});dirty=true;showFiles()}
 async function record(){if(rec)return rec.stop();
@@ -222,8 +233,9 @@ async function record(){if(rec)return rec.stop();
 async function stopRec(){if(rec){const d=rec.done;rec.stop();await d}}
 async function saveEntry(){await stopRec();
  const e={id:cur.id,...(cur.sign&&{sign:cur.sign}),title:$('#etitle').value.trim(),html:clean($('#body').innerHTML),created:cur.created||Date.now(),updated:Date.now()};
+ const used=refs(e.html);files.forEach(f=>{if(f.inline&&!used.has(f.id))removed.push(f.id)});files=files.filter(f=>!f.inline||used.has(f.id));
  await run(['entries','files'],'readwrite',t=>{t.objectStore('entries').put(e);const o=t.objectStore('files');removed.forEach(i=>o.delete(i));files.forEach(({fresh,...f})=>{if(fresh)o.put(f)})});
- $('#ed').close();free();await reload()}
+ photos=null;$('#ed').close();free();await reload()}
 async function closeEntry(){await stopRec();if(dirty&&!confirm('Закрыть без сохранения?'))return;$('#ed').close();free()}
 const b64=b=>new Promise((ok,no)=>{const f=new FileReader();f.onload=()=>ok(f.result.split(',')[1]||'');f.onerror=()=>no(f.error);f.readAsDataURL(b)});
 async function backup(){const all=await run('files','readonly',t=>t.objectStore('files').getAll());
@@ -253,7 +265,7 @@ document.addEventListener('click',async ev=>{const t=ev.target.closest('[data-en
  else if(t.id==='dclose')await closeEntry();
  else if(t.id==='drec')await record();
  else if(confirm('Удалить запись и вложения?')){await stopRec();const ids=(await run('files','readonly',q=>q.objectStore('files').getAll())).filter(f=>f.entryId===cur.id).map(f=>f.id);
-  await run(['entries','files'],'readwrite',q=>{q.objectStore('entries').delete(cur.id);ids.forEach(i=>q.objectStore('files').delete(i))});$('#ed').close();free();await reload()}
+  await run(['entries','files'],'readwrite',q=>{q.objectStore('entries').delete(cur.id);ids.forEach(i=>q.objectStore('files').delete(i))});photos=null;$('#ed').close();free();await reload()}
  }catch(e){alert('Ошибка: '+(e&&e.message))}});
 document.addEventListener('mousedown',e=>{if(e.target.closest('[data-cmd]'))e.preventDefault()});
 document.addEventListener('input',e=>{if(e.target.id==='q'){query=e.target.value;$('#list').innerHTML=list()}else if(e.target.closest('#ed')&&e.target.id!=='dadd')dirty=true});
@@ -406,12 +418,12 @@ const lastType=()=>items.filter(e=>EV.includes(e.type)).sort((a,b)=>b.id.localeC
 function sug(){const n={};items.forEach(e=>String(e.who||'').split(/[,;]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>n[x]=(n[x]||0)+1));
  $('#sug').innerHTML=Object.keys(n).sort((a,b)=>n[b]-n[a]).slice(0,5).map(x=>`<button type="button" data-name="${esc(x)}">${esc(x)}</button>`).join('')}
 const allFiles=()=>run('files','readonly',t=>t.objectStore('files').getAll());
-const loadPhotos=async()=>photos=photos||(await allFiles()).filter(f=>/^(day|item)-/.test(f.entryId));
-async function dayPhotos(){if(!$('#photos'))return;photos=photos||(await allFiles()).filter(f=>/^(day|item)-/.test(f.entryId));const box=$('#photos');if(!box)return;
+const loadPhotos=async()=>photos=photos||(await allFiles()).filter(f=>(/^(day|item)-/.test(f.entryId)||/^image\//.test(f.type)));
+async function dayPhotos(){if(!$('#photos'))return;photos=photos||(await allFiles()).filter(f=>(/^(day|item)-/.test(f.entryId)||/^image\//.test(f.type)));const box=$('#photos');if(!box)return;
  pUrls.forEach(URL.revokeObjectURL);pUrls=[];box.innerHTML=photos.filter(f=>f.entryId==='day-'+day).map(f=>{const u=URL.createObjectURL(f.blob);pUrls.push(u);return`<span><img src="${u}" alt="Фото дня" data-view-photo><button data-pdel="${esc(f.id)}" aria-label="Удалить фото">×</button></span>`}).join('')}
 async function readEntry(id){const e=entries.find(x=>x.id===id);if(!e)return;reading=id;const list=(await allFiles()).filter(f=>f.entryId===id);
  rUrls.forEach(URL.revokeObjectURL);rUrls=[];$('#redit').hidden=false;
- $('#rbody').innerHTML=`<p class="mute">${new Date(e.created).toLocaleString('ru')}</p><h1>${e.sign?(e.sign==='+'?'+ | ':'− | '):''}${esc(e.title)}</h1>${clean(e.html)}`+list.map(f=>{const u=URL.createObjectURL(f.blob);rUrls.push(u);return/^image\//.test(f.type)?`<img src="${u}" alt="">`:/^video\//.test(f.type)?`<video controls src="${u}"></video>`:/^audio\//.test(f.type)?`<audio controls src="${u}"></audio>`:`<p><a href="${u}" download="${esc(f.name)}">${esc(f.name)}</a></p>`}).join('');$('#rd').showModal()}
+ const used=refs(e.html);$('#rbody').innerHTML=`<p class="mute">${new Date(e.created).toLocaleString('ru')}</p><h1>${e.sign?(e.sign==='+'?'+ | ':'− | '):''}${esc(e.title)}</h1>${clean(e.html)}`+list.filter(f=>!used.has(f.id)).map(f=>{const u=URL.createObjectURL(f.blob);rUrls.push(u);return/^image\//.test(f.type)?`<img src="${u}" alt="">`:/^video\//.test(f.type)?`<video controls src="${u}"></video>`:/^audio\//.test(f.type)?`<audio controls src="${u}"></audio>`:`<p><a href="${u}" download="${esc(f.name)}">${esc(f.name)}</a></p>`}).join('');hydrate($('#rbody'),list,rUrls);$('#rd').showModal()}
 function filterHistory(){const q=hq.toLowerCase();let head=null;for(const n of $('#app').children){if(n.tagName==='H2'){head=n;n.hidden=!!q}else if(n.classList.contains('ev')){const hit=(n.textContent+' '+(n.dataset.s||'')).toLowerCase().includes(q);n.hidden=!hit;if(hit&&head)head.hidden=false}}}
 new MutationObserver(()=>{if(tab==='history'&&hq)filterHistory()}).observe($('#app'),{childList:true});
 document.addEventListener('input',e=>{if(e.target.id==='hq'){hq=e.target.value;filterHistory()}});
@@ -447,6 +459,28 @@ document.addEventListener('click',async ev=>{const t=ev.target.closest('#dx,#qm,
  }catch(e){alert('Ошибка: '+e.message)}});
 $('#fphoto').onchange=e=>{const add=[...e.target.files].filter(f=>f.type.startsWith('image/'));e.target.value='';if(fp.length+add.length>3)alert('Можно не больше трёх фотографий.');
  add.slice(0,3-fp.length).forEach(f=>fp.push({id:uid(),name:f.name,type:f.type,blob:f,fresh:true}));paintPhotos()};
+
+const eUrls=new Map(),refs=h=>new Set([...doc(h).querySelectorAll('img[data-f]')].map(n=>n.dataset.f));
+function hydrate(box,list,urls){box.querySelectorAll('img[data-f]').forEach(n=>{const f=list.find(x=>x.id===n.dataset.f);if(!f)return n.remove();const u=URL.createObjectURL(f.blob);urls instanceof Map?urls.set(f.id,u):urls.push(u);n.src=u;n.alt='Фото'})}
+let tUrls=[];
+async function paintPics(){const all=await loadPhotos();tUrls.forEach(URL.revokeObjectURL);tUrls=[];document.querySelectorAll('.pics').forEach(box=>{box.innerHTML=all.filter(f=>f.entryId===box.dataset.of&&/^image\//.test(f.type)).slice(0,3).map(f=>{const u=URL.createObjectURL(f.blob);tUrls.push(u);return`<img src="${u}" alt="">`}).join('')})}
+const caretEnd=()=>{const b=$('#body'),sel=getSelection();if(b.contains(sel.anchorNode))return;b.focus();sel.selectAllChildren(b);sel.collapseToEnd()};
+$('#pics').onchange=e=>{const add=[...e.target.files].filter(f=>f.type.startsWith('image/'));e.target.value='';
+ for(const f of add){const used=refs($('#body').innerHTML),count=files.filter(x=>x.type.startsWith('image/')&&(!x.inline||used.has(x.id))).length;
+  if(cur.sign&&count>=5){alert('К этой записи можно добавить не больше 5 фото.');break}
+  if(f.size>100e6){alert('Фото больше 100 МБ.');continue}
+  const id=uid(),u=URL.createObjectURL(f);files.push({id,entryId:cur.id,name:f.name,type:f.type,blob:f,fresh:true,inline:true});eUrls.set(id,u);
+  caretEnd();document.execCommand('insertHTML',false,`<img data-f="${id}" src="${u}" alt="Фото"><div><br></div>`);dirty=true}};
+document.addEventListener('mousedown',e=>{if(e.target.closest('[data-fmt],[data-pal],[data-col],#plus'))e.preventDefault()});
+const COLORS=['#010203','#ff6b8a','#ffb454','#6fcf97','#56b4ff','#c59bff'];
+document.addEventListener('click',ev=>{const t=ev.target.closest('[data-fmt],[data-pal],[data-col],#plus,#body img');if(!t)return;const d=t.dataset,x=(c,v,css)=>{document.execCommand('styleWithCSS',false,!!css);document.execCommand(c,false,v);dirty=true};
+ if(t.id==='plus')$('#pics').click();
+ else if(t.tagName==='IMG'){if(confirm('Убрать фото из записи?')){const g=document.createRange();g.selectNode(t);getSelection().removeAllRanges();getSelection().addRange(g);x('delete')}}
+ else if(d.pal){const w=$('#swatches');w.hidden=!w.hidden&&w.dataset.for===d.pal;w.dataset.for=d.pal;w.innerHTML=COLORS.map((c,i)=>`<button type="button" data-col="${c}" aria-label="${i?'Цвет '+i:'Без цвета'}" style="background:${i?c:'transparent'}">${i?'':'⊘'}</button>`).join('')}
+ else if(d.col){const cmd=$('#swatches').dataset.for,off=d.col===COLORS[0];
+  if(cmd==='hiliteColor')x(cmd,off?'transparent':d.col+'55',true);else{x(cmd,d.col,true);if(off)$('#body').querySelectorAll('[style],font').forEach(n=>{if(n.style.color==='rgb(1, 2, 3)')n.style.color='';if(n.getAttribute('color')===COLORS[0])n.removeAttribute('color')})}$('#swatches').hidden=true}
+ else if(d.fmt==='head'){const now=document.queryCommandValue('formatBlock');x('formatBlock',now==='h2'?'h3':now==='h3'?'div':'h2')}
+ else x(d.fmt,null,d.fmt.startsWith('justify'))});
 try{document.documentElement.dataset.theme=localStorage.theme||'dark'}catch{}
 open().then(d=>{db=d;navigator.storage?.persist?.();return meta().then(m=>{lockMeta=m;if(m)pinScreen(false);else return reload()})}).catch(()=>$('#app').textContent='Хранилище недоступно. Откройте сайт в обычной вкладке, не в режиме инкогнито.');
 </script></body></html>
