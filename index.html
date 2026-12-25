@@ -35,6 +35,17 @@ input[type=checkbox]:checked{background:#000}input[type=checkbox]:checked::after
 #rd{width:100%;height:100%;max-width:100%;max-height:100%;margin:0;border:0;border-radius:0;font-size:18px;overflow-wrap:anywhere}#rd img,#rd video,#rd audio{max-width:100%;display:block;margin:10px 0}#rd a{color:var(--fg)}
 .fab{position:fixed;bottom:calc(128px + env(safe-area-inset-bottom));width:48px;height:48px;border-radius:50%;padding:0;font-size:26px;z-index:2}
 #photos img{width:31%;aspect-ratio:1;object-fit:cover;border-radius:10px}#photos span{position:relative;width:31%}#photos span img{width:100%}#photos button{position:absolute;top:2px;right:2px;padding:0 8px}
+:root{--sheet:#111214;--field:#232427}[data-theme=light]{--sheet:#fff;--field:#eef0f3}
+.sheet{width:calc(100% - 20px);max-width:480px;max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));padding:18px;border-radius:28px;background:var(--sheet);overflow-x:hidden}
+.sheet::backdrop{background:rgba(0,0,0,.75)}.sheet input,.sheet textarea{background:var(--field);border:0;border-radius:16px;padding:15px;margin:5px 0;min-width:0;min-height:52px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:10px}.sheet h2{margin:0}.big{font-size:32px}.x{width:46px;height:46px;flex:none;border-radius:50%;border:0;background:var(--field);padding:0}
+.cap{color:var(--mute);font-size:13px;margin:18px 0 6px}#types{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}#types button{display:grid;justify-items:center;gap:6px;border:1px solid transparent;border-radius:16px;background:var(--field);font-size:14px}#types .sel{border-color:var(--fg);background:var(--line)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two label{font-size:13px;color:var(--mute);min-width:0}#sug{display:flex;flex-wrap:wrap;gap:6px}
+.thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.thumbs span{position:relative}.thumbs img,#fadd{width:100%;aspect-ratio:1;object-fit:cover;border-radius:16px}#fadd{background:var(--field);border:1px dashed var(--mute)}.thumbs span button{position:absolute;top:4px;right:4px;width:30px;height:30px;padding:0;border-radius:50%}
+.foot{position:sticky;bottom:-18px;background:var(--sheet);display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:12px 0}.foot button{min-height:52px;border-radius:16px}#del{width:100%;border:0;background:none;color:#ff6b7a}
+.quick{display:grid;justify-items:start;text-align:left;gap:10px;border:0;border-radius:20px;padding:16px;min-width:0}.quick.m{background:rgba(255,110,150,.17)}.quick.m svg{color:#ff8fb1}.quick.s{background:rgba(190,140,255,.14)}.quick.s svg{color:#d3a6e8}.quick small{color:var(--mute)}
+.wide{width:100%;margin-top:10px;padding:16px;border:1px solid var(--line);border-radius:18px}
+.rec{border-radius:24px;padding:16px;white-space:normal}.rec>div{margin-bottom:8px}.rec svg{vertical-align:middle}.pill{background:var(--field);border-radius:20px;padding:4px 12px;color:var(--mute);font-size:14px;white-space:nowrap}.line{border-top:1px solid var(--line);padding-top:10px;margin:0!important}
 </style></head><body>
 <main id="app"></main>
 <div id="lock" hidden><form id="pform"><h1 id="ptitle"></h1><p class="mute" id="pinfo"></p><input type="password" id="p1" placeholder="PIN или пароль" autocomplete="off" required><input type="password" id="p2" placeholder="Повторите" autocomplete="off">
@@ -52,17 +63,17 @@ input[type=checkbox]:checked{background:#000}input[type=checkbox]:checked::after
 <div id="atts"></div><label>Прикрепить файлы<input type="file" id="dadd" multiple></label>
 <div class="row"><button type="button" id="drec">Записать голос</button></div>
 <div class="row"><button type="button" class="on" id="dsave">Сохранить</button><button type="button" id="dclose">Закрыть</button><button type="button" id="ddel">Удалить</button></div></dialog>
-<dialog id="dlg"><form id="form">
-<button type="button" id="mq" style="width:100%;margin-bottom:8px;background:rgba(255,130,170,.18)"></button>
-<select name="type"><option>Событие</option><option>Прогулка</option><option>День рождения</option><option>Праздник</option><option>Менструация</option><option>Половой акт</option></select>
-<input name="title" placeholder="Название">
-<input name="date" type="date" required>
-<div class="row"><input name="start" type="time" aria-label="Начало"><input name="end" type="time" aria-label="Окончание"></div>
-<input name="place" placeholder="Место">
-<input name="who" placeholder="С кем (имена или прозвища)"><div id="sug" style="display:flex;flex-wrap:wrap;gap:6px"></div>
-<textarea name="note" rows="3" placeholder="Заметка"></textarea><label>Фото дня (до 3)<input type="file" id="dphoto" accept="image/*" multiple></label>
-<div class="row"><button class="on">Сохранить</button><button type="button" id="cancel">Отмена</button><button type="button" id="del">Удалить</button></div>
-</form></dialog>
+<dialog id="dayd" class="sheet"></dialog>
+<dialog id="dlg" class="sheet"><form id="form">
+<div class="head"><h2 id="ftitle"></h2><button type="button" class="x" data-fclose aria-label="Закрыть">✕</button></div>
+<p class="cap">ТИП ЗАПИСИ</p><input type="hidden" name="type"><div id="types"></div><p class="cap">ИНФОРМАЦИЯ</p>
+<input name="title" placeholder="Название"><input name="date" type="date" required aria-label="Дата">
+<div class="two"><label>Начало<input name="start" type="time"></label><label>Конец<input name="end" type="time"></label></div>
+<input name="place" placeholder="Место"><input name="who" placeholder="С кем"><div id="sug"></div>
+<textarea name="note" rows="3" placeholder="Заметка"></textarea>
+<p><span id="cam"></span> <b>Фотографии</b> <small class="mute">До 3</small></p><div id="fph" class="thumbs"></div><input type="file" id="fphoto" accept="image/*" multiple hidden>
+<div class="foot"><button class="on">Сохранить</button><button type="button" data-fclose>Отмена</button></div>
+<button type="button" id="del">Удалить запись</button></form></dialog>
 <script>
 const $=s=>document.querySelector(s);
 const pad=n=>String(n).padStart(2,'0');
@@ -100,8 +111,11 @@ const drank=d=>items.some(e=>e.id==='alc-'+d);
 let lastTap={},tapTimer;
 async function toggleDrink(d){const id='alc-'+d,on=drank(d);await tx('readwrite',o=>on?o.delete(id):o.put({id,type:'Алкоголь',date:d}));await reload()}
 const hidden=e=>e.type==='Настройки'||e.type==='Алкоголь'||e.type==='Настроение'||e.type==='Список'||e.type==='Заметка';
-const card=e=>`<div class="ev" data-id="${esc(e.id)}"><b>${esc(e.title||e.type)}</b>
-<div class="mute">${esc([e.type,e.date.split('-').reverse().join('.'),[e.start,e.end].filter(Boolean).join('–'),e.place,e.who&&'с: '+e.who].filter(Boolean).join(', '))}</div>${esc(e.note)}</div>`;
+const svg=d=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+const ICON={pin:'M12 21s7-6 7-11a7 7 0 0 0-14 0c0 5 7 11 7 11zM12 12a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',people:'M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 20c0-3 3-5 6-5s6 2 6 5M17 11a3 3 0 0 0 0-6M18 15c2 .6 3 2.500 3 5',cal:'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',camera:'M4 8h4l2-3h4l2 3h4v11H4zM12 16a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',heart:'M12 20S3 15 3 8.500C3 4 9 3 12 7c3-4 9-3 9 1.500C21 15 12 20 12 20z',walk:'M8 4c3 0 3 8 0 8S5 4 8 4zM7 15h3v2a1.500 1.500 0 0 1-3 0zM16 8c3 0 3 8 0 8s-3-8 0-8zM15 19h3v1a1.500 1.500 0 0 1-3 0z',cake:'M4 20h16v-8H4zM4 15c3 3 5-2 8 0s5 2 8 0M8 9V6M12 9V6M16 9V6',party:'M4 20l5-13 8 8zM14 6l1-2M17 9l3-1M19 4h.1'};
+const card=e=>`<div class="ev rec" data-id="${esc(e.id)}"><div class="head"><b>${esc(e.title||e.type)}</b>${e.start||e.end?`<span class="pill">${esc([e.start,e.end].filter(Boolean).join('–'))}</span>`:''}</div>`
++(e.place?`<div class="mute">${svg(ICON.pin)} ${esc(e.place)}</div>`:'')+(e.who?`<div class="mute">${svg(ICON.people)} ${esc(e.who)}</div>`:'')+(e.note?`<div>${esc(e.note)}</div>`:'')
++`<div class="head line mute"><small>${parse(e.date).toLocaleDateString('ru',{day:'numeric',month:'long'})}${e.title?' · '+esc(e.type):''}</small><span>›</span></div></div>`;
 
 function holidays(){const l=items.filter(yearly).sort((a,b)=>a.date.slice(5).localeCompare(b.date.slice(5)));
  return`<h1>Праздники</h1><div class="row"><button class="on" data-newhol="День рождения">+ День рождения</button><button class="on" data-newhol="Праздник">+ Праздник</button></div>`
@@ -136,17 +150,21 @@ function calendar(){const fc=forecast();
  }
  return h+`<p class="mute">${fc.text}</p><div id="photos" class="row"></div>`+(onDay(day).map(card).join('')||`<p class="mute">На этот день записей нет.${view==='day'?' Нажмите на дату вверху, чтобы добавить.':''}</p>`);
 }
-function render(){queueMicrotask(dayPhotos);
+function render(){queueMicrotask(dayPhotos);if($('#dayd').open)queueMicrotask(fillDay);
  document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.tab===tab?'on':'');
  $('#app').innerHTML=tab==='cal'?calendar():tab==='diary'?diary():tab==='mood'?mood():tab==='lists'?lists():tab==='hol'?holidays():tab==='history'?history_()
  :`<h1>Настройки</h1><div class="row"><button data-tab="hol">Праздники</button></div><h1>Цикл</h1><label>Длина цикла, дней<input type="number" id="ccycle" min="15" max="60" value="${cfg()?.cycle||28}"></label><label>Длительность менструации, дней<input type="number" id="clen" min="1" max="14" value="${cfg()?.len||5}"></label><div class="row"><button class="on" id="csave">Сохранить цикл</button></div><h1>Данные</h1><p class="mute">Записи хранятся только в этом браузере. Регулярно сохраняйте копию. ${key?'Копия шифруется вашим PIN.':'PIN выключен: файл копии не зашифрован.'}</p>
  <div class="row"><button id="export">Скачать копию</button></div><label>Восстановить из копии<input type="file" id="import" accept=".json"></label>
  <div class="row"><button id="pinbtn">${key?'Отключить PIN':'Включить PIN'}</button><button id="theme">Сменить тему</button><button id="wipe">Удалить всё</button></div>`;
 }
-function edit(e){editing=e;const f=$('#form');f.reset();
+let fp=[],gone=[],urlsF=[];
+const TYPES=[['Событие','cal'],['Прогулка','walk'],['День рождения','cake'],['Праздник','party']];
+function paintTypes(){const v=$('#form').elements.type.value;$('#types').innerHTML=TYPES.map(([n,i])=>`<button type="button" data-type="${n}" aria-pressed="${n===v}" class="${n===v?'sel':''}">${svg(ICON[i])}<span>${n}</span></button>`).join('')}
+function paintPhotos(){urlsF.forEach(URL.revokeObjectURL);urlsF=[];$('#fph').innerHTML=fp.map((f,i)=>{const u=URL.createObjectURL(f.blob);urlsF.push(u);return`<span><img src="${u}" alt="Фото ${i+1}"><button type="button" data-frm="${i}" aria-label="Убрать фото">✕</button></span>`}).join('')+(fp.length<3?'<button type="button" id="fadd">＋<br><small>Добавить</small></button>':'')}
+async function edit(e){editing=e;const f=$('#form');f.reset();
  for(const el of f.elements)if(el.name)el.value=e[el.name]||(el.name==='type'?lastType():el.name==='date'?day:'');
- $('#del').hidden=!e.id;sug();$('#dphoto').value='';$('#mq').hidden=!!(e.id||e.type);
- $('#mq').textContent=mensOn(day).length?'Убрать этот день менструации':nearMens(day)?'Добавить этот день менструации':`Начались месячные (отметить ${cfg()?.len||5} дн.)`;$('#dlg').showModal()}
+ gone=[];fp=e.id?(await loadPhotos()).filter(x=>x.entryId==='item-'+e.id):[];
+ $('#ftitle').textContent=e.id?'Редактирование':'Новая запись';$('#cam').innerHTML=svg(ICON.camera);$('#del').hidden=!e.id;sug();paintTypes();paintPhotos();$('#dlg').showModal();$('#dlg').scrollTop=0}
 
 document.addEventListener('click',async ev=>{
  const t=ev.target.closest('button,.ev,[data-add]');clearTimeout(tapTimer);if(!t||!db)return;const s=t.dataset;
@@ -154,14 +172,14 @@ document.addEventListener('click',async ev=>{
  if(s.tab){tab=s.tab;render()}
  else if(s.view){view=s.view;render()}
  else if(s.day){const twice=lastTap.day===s.day&&ev.timeStamp-lastTap.time<400;lastTap=twice?{}:{day:s.day,time:ev.timeStamp};day=s.day;
-  if(twice)await toggleDrink(day);else{render();tapTimer=setTimeout(()=>edit({}),350)}}
- else if('add' in s)edit({});
+  if(twice)await toggleDrink(day);else{render();tapTimer=setTimeout(openDay,350)}}
+ else if('add' in s)openDay();
  else if(s.newhol)edit({type:s.newhol});
  else if(s.step){const d=parse(day),n=+s.step;
   if(view==='month'){d.setDate(1);d.setMonth(d.getMonth()+n)}else d.setDate(d.getDate()+n*(view==='week'?7:1));day=iso(d);render()}
   else if(s.id)edit(items.find(e=>e.id===s.id));
  else if(t.id==='cancel')$('#dlg').close();
- else if(t.id==='del'&&confirm('Удалить запись?')){await tx('readwrite',o=>o.delete(editing.id));$('#dlg').close();await reload()}
+ else if(t.id==='del'&&confirm('Удалить запись?')){const own=(await loadPhotos()).filter(x=>x.entryId==='item-'+editing.id);await run(['items','files'],'readwrite',t=>{t.objectStore('items').delete(editing.id);own.forEach(x=>t.objectStore('files').delete(x.id))});photos=null;$('#dlg').close();await reload()}
  else if(t.id==='theme'){const v=document.documentElement.dataset.theme==='light'?'dark':'light';document.documentElement.dataset.theme=v;localStorage.theme=v}
  else if(t.id==='wipe'&&confirm('Удалить все записи без возможности восстановления?')){await run(['items','entries','files'],'readwrite',t=>{for(const n of ['items','entries','files'])t.objectStore(n).clear()});photos=null;await reload()}
  else if(t.id==='export')await backup();
@@ -170,8 +188,9 @@ document.addEventListener('click',async ev=>{
 $('#form').onsubmit=async ev=>{ev.preventDefault();
  const v=Object.fromEntries(new FormData(ev.target));
  try{if(v.type==='Менструация'&&!editing.id){await markPeriod(v.date,v);day=v.date;$('#dlg').close();return await reload()}
-  await tx('readwrite',o=>o.put({...v,id:editing.id||Date.now().toString(36)+Math.random().toString(36).slice(2)}));
-  day=v.date;$('#dlg').close();await reload()}catch(e){alert('Не сохранено: '+(e&&e.message))}};
+  const id=editing.id||Date.now().toString(36)+Math.random().toString(36).slice(2);
+  await run(['items','files'],'readwrite',t=>{t.objectStore('items').put({...v,id});const o=t.objectStore('files');gone.forEach(x=>o.delete(x));fp.filter(x=>x.fresh).forEach(({fresh,...x})=>o.put({...x,entryId:'item-'+id}))});
+  photos=null;day=v.date;$('#dlg').close();await reload()}catch(e){alert('Не сохранено: '+(e&&e.message))}};
 
 let entries=[],query='',cur=null,files=[],removed=[],dirty=false,rec=null,urls=[];
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2);
@@ -387,7 +406,8 @@ const lastType=()=>items.filter(e=>EV.includes(e.type)).sort((a,b)=>b.id.localeC
 function sug(){const n={};items.forEach(e=>String(e.who||'').split(/[,;]+/).map(x=>x.trim()).filter(Boolean).forEach(x=>n[x]=(n[x]||0)+1));
  $('#sug').innerHTML=Object.keys(n).sort((a,b)=>n[b]-n[a]).slice(0,5).map(x=>`<button type="button" data-name="${esc(x)}">${esc(x)}</button>`).join('')}
 const allFiles=()=>run('files','readonly',t=>t.objectStore('files').getAll());
-async function dayPhotos(){if(!$('#photos'))return;photos=photos||(await allFiles()).filter(f=>f.entryId.startsWith('day-'));const box=$('#photos');if(!box)return;
+const loadPhotos=async()=>photos=photos||(await allFiles()).filter(f=>/^(day|item)-/.test(f.entryId));
+async function dayPhotos(){if(!$('#photos'))return;photos=photos||(await allFiles()).filter(f=>/^(day|item)-/.test(f.entryId));const box=$('#photos');if(!box)return;
  pUrls.forEach(URL.revokeObjectURL);pUrls=[];box.innerHTML=photos.filter(f=>f.entryId==='day-'+day).map(f=>{const u=URL.createObjectURL(f.blob);pUrls.push(u);return`<span><img src="${u}" alt="Фото дня" data-view-photo><button data-pdel="${esc(f.id)}" aria-label="Удалить фото">×</button></span>`}).join('')}
 async function readEntry(id){const e=entries.find(x=>x.id===id);if(!e)return;reading=id;const list=(await allFiles()).filter(f=>f.entryId===id);
  rUrls.forEach(URL.revokeObjectURL);rUrls=[];$('#redit').hidden=false;
@@ -396,10 +416,10 @@ function filterHistory(){const q=hq.toLowerCase();let head=null;for(const n of $
 new MutationObserver(()=>{if(tab==='history'&&hq)filterHistory()}).observe($('#app'),{childList:true});
 document.addEventListener('input',e=>{if(e.target.id==='hq'){hq=e.target.value;filterHistory()}});
 document.addEventListener('change',async e=>{if(e.target.id!=='dphoto')return;try{
- const date=$('#form').date.value,have=(await allFiles()).filter(f=>f.entryId==='day-'+date).length,add=[...e.target.files].filter(f=>f.type.startsWith('image/'));
+ const date=day,have=(await allFiles()).filter(f=>f.entryId==='day-'+date).length,add=[...e.target.files].filter(f=>f.type.startsWith('image/'));
  if(have+add.length>3)return alert(`В этом дне уже ${have} фото, а всего можно 3.`);
  await run('files','readwrite',t=>add.forEach(f=>t.objectStore('files').put({id:uid(),entryId:'day-'+date,name:f.name,type:f.type,blob:f})));
- photos=null;day=date;$('#dlg').close();render()}catch(x){alert('Фото не сохранено: '+x.message)}});
+ photos=null;e.target.value='';render()}catch(x){alert('Фото не сохранено: '+x.message)}});
 document.addEventListener('click',async ev=>{const t=ev.target.closest('[data-name],[data-pdel],[data-delrow],[data-view-photo],#rclose,#redit');if(!t||!db)return;const d=t.dataset;try{
  if(d.name){const i=$('#form').who,a=i.value.split(',').map(x=>x.trim()).filter(Boolean);if(!a.includes(d.name))a.push(d.name);i.value=a.join(', ')}
  else if(d.pdel){if(confirm('Удалить фото?')){await run('files','readwrite',o=>o.objectStore('files').delete(d.pdel));photos=null;render()}}
@@ -407,6 +427,26 @@ document.addEventListener('click',async ev=>{const t=ev.target.closest('[data-na
  else if('viewPhoto' in d){$('#redit').hidden=true;$('#rbody').innerHTML=`<img src="${t.src}" alt="">`;$('#rd').showModal()}
  else{$('#rd').close();if(t.id==='redit')await openEntry(reading)}
  }catch(e){alert('Ошибка: '+e.message)}});
+
+function fillDay(){const d=parse(day),m=mensOn(day).length,x=items.some(e=>e.type==='Половой акт'&&e.date===day),list=onDay(day).filter(e=>e.type!=='Менструация'&&e.type!=='Половой акт');
+ $('#dayd').innerHTML=`<div class="head"><div><h2 class="big">${d.toLocaleDateString('ru',{day:'numeric',month:'long'})}</h2><div class="mute" style="text-transform:capitalize">${d.toLocaleDateString('ru',{weekday:'long'})} · ${d.getFullYear()}</div></div><button class="x" id="dx" aria-label="Закрыть">✕</button></div>
+ <h3>Быстрые отметки</h3><div class="two"><button id="qm" class="quick m" aria-pressed="${!!m}">${svg(ICON.cal)}<b>Месячные</b><small>${m?'Убрать этот день':nearMens(day)?'Добавить этот день':'Отметить начало · '+(cfg()?.len||5)+' дн.'}</small></button>
+ <button id="qs" class="quick s" aria-pressed="${x}">${svg(ICON.heart)}<b>Половой контакт</b><small>${x?'✓ Отмечено. Убрать':'Добавить отметку'}</small></button></div>
+ <h3>Записи за день ${list.length?`<span class="pill">${list.length}</span>`:''}</h3>${list.map(card).join('')||'<p class="mute">Пока нет записей</p>'}
+ <button id="dnew" class="wide">＋ Добавить запись</button><label class="wide" style="display:block;text-align:center">Фото дня (до 3)<input type="file" id="dphoto" accept="image/*" multiple hidden></label>`}
+function openDay(){fillDay();if(!$('#dayd').open)$('#dayd').showModal();$('#dayd').scrollTop=0}
+document.addEventListener('click',async ev=>{const t=ev.target.closest('#dx,#qm,#qs,#dnew,#fadd,[data-fclose],[data-type],[data-frm]');if(!t||!db)return;try{
+ if(t.id==='dx')$('#dayd').close();
+ else if(t.id==='dnew')await edit({});
+ else if(t.id==='qm'){const old=mensOn(day);if(old.length)await tx('readwrite',o=>old.forEach(e=>o.delete(e.id)));else await markPeriod(day);await reload()}
+ else if(t.id==='qs'){const old=items.filter(e=>e.type==='Половой акт'&&e.date===day);await tx('readwrite',o=>old.length?old.forEach(e=>o.delete(e.id)):o.put({id:uid(),type:'Половой акт',date:day}));await reload()}
+ else if(t.id==='fadd')$('#fphoto').click();
+ else if('fclose' in t.dataset)$('#dlg').close();
+ else if(t.dataset.type){$('#form').elements.type.value=t.dataset.type;paintTypes()}
+ else{const[x]=fp.splice(+t.dataset.frm,1);if(!x.fresh)gone.push(x.id);paintPhotos()}
+ }catch(e){alert('Ошибка: '+e.message)}});
+$('#fphoto').onchange=e=>{const add=[...e.target.files].filter(f=>f.type.startsWith('image/'));e.target.value='';if(fp.length+add.length>3)alert('Можно не больше трёх фотографий.');
+ add.slice(0,3-fp.length).forEach(f=>fp.push({id:uid(),name:f.name,type:f.type,blob:f,fresh:true}));paintPhotos()};
 try{document.documentElement.dataset.theme=localStorage.theme||'dark'}catch{}
 open().then(d=>{db=d;navigator.storage?.persist?.();return meta().then(m=>{lockMeta=m;if(m)pinScreen(false);else return reload()})}).catch(()=>$('#app').textContent='Хранилище недоступно. Откройте сайт в обычной вкладке, не в режиме инкогнито.');
 </script></body></html>
